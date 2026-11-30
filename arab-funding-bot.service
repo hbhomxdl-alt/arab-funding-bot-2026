@@ -1,0 +1,17 @@
+[Unit]
+Description=Arab Funding Telegram Bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=botuser
+WorkingDirectory=/opt/arab_funding_bot
+EnvironmentFile=/opt/arab_funding_bot/.env
+ExecStart=/opt/arab_funding_bot/.venv/bin/python /opt/arab_funding_bot/app.py
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target
