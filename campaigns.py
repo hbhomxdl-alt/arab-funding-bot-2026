@@ -1,61 +1,130 @@
 from __future__ import annotations
 
+import logging
 import re
 
-from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram.error import BadRequest
 from telegram.ext import ContextTypes
 
 from database import Database
 from services.campaigns import bot_is_admin_in_chat, user_is_member
-from services.membership import check_user_memberships, build_membership_keyboard
+from services.membership import build_membership_keyboard, check_user_memberships
 from services.security import is_positive_int
+
+logger = logging.getLogger(__name__)
+
+_CAMPAIGN_FLOWS = {"campaign_chat", "campaign_target", "campaign_reward"}
+_MAX_CAMPAIGN_BUDGET = 1_000_000
+
+
+def _get_admin_id(context: ContextTypes.DEFAULT_TYPE) -> int | None:
+    admin_id = context.application.bot_data.get("admin_id")
+    try:
+        return int(admin_id) if admin_id is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _clear_campaign_flow(context: ContextTypes.DEFAULT_TYPE) -> None:
+    context.user_data.pop("flow", None)
+    context.user_data.pop("flow_data", None)
+
+
+async def _safe_answer(query) -> None:
+    if not query:
+        return
+    try:
+        await query.answer()
+    except BadRequest:
+        pass
+
+
+async def _safe_edit(
+    query,
+    text: str,
+    reply_markup: InlineKeyboardMarkup | None = None,
+    parse_mode: str | None = None,
+) -> None:
+    if not query:
+        return
+    try:
+        await query.edit_message_text(
+            text=text,
+            reply_markup=reply_markup,
+            parse_mode=parse_mode,
+        )
+    except BadRequest as exc:
+        if "Message is not modified" in str(exc):
+            return
+        logger.warning("Failed to edit campaign message: %s", exc)
 
 
 async def campaign_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
-    await query.answer()
+    await _safe_answer(query)
+    if not query or not query.from_user:
+        return
+
     user_id = query.from_user.id
     db: Database = context.application.bot_data["db"]
     data = query.data or ""
+    admin_id = _get_admin_id(context)
 
     if await db.is_banned(user_id):
-        await query.edit_message_text("🚫 حسابك موقوف عن استخدام البوت.")
+        await _safe_edit(query, "🚫 حسابك موقوف عن استخدام البوت.")
         return
-    if user_id != context.application.bot_data["admin_id"]:
-        if await db.get_setting("maintenance", "0") == "1":
-            await query.edit_message_text("🛠 البوت في وضع الصيانة حاليًا.")
+
+    if admin_id is None or user_id != admin_id:
+        if (await db.get_setting("maintenance", "0")) == "1":
+            await _safe_edit(query, "🛠 البوت في وضع الصيانة حاليًا.")
             return
         ok, _, api_error = await check_user_memberships(user_id, context, db)
         if not ok:
-            message = "يجب استكمال الاشتراك أولًا."
-            if api_error:
-                message = "تعذر التحقق من الاشتراك؛ يرجى إبلاغ المدير."
-            await query.edit_message_text(message, reply_markup=await build_membership_keyboard(db))
+            message = "تعذر التحقق من الاشتراك؛ يرجى إبلاغ المدير." if api_error else "يجب استكمال الاشتراك أولًا."
+            await _safe_edit(query, message, reply_markup=await build_membership_keyboard(db))
             return
 
     if data == "campaigns:list":
         campaigns = await db.list_campaigns("active", 15)
-        if not campaigns:
-            await query.edit_message_text("لا توجد حملات متاحة حاليًا.", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ القائمة", callback_data="user:home")]]))
-            return
-        rows = []
+        rows: list[list[InlineKeyboardButton]] = []
         for campaign in campaigns:
             if int(campaign["owner_id"]) == user_id:
                 continue
             progress = f"{campaign['paid_members']}/{campaign['target_members']}"
-            rows.append([InlineKeyboardButton(
-                f"{campaign['chat_title'][:22]} · {campaign['reward_per_member']} نقطة · {progress}",
-                callback_data=f"campaigns:claim:{campaign['campaign_id']}",
-            )])
+            title = (campaign["chat_title"] or "بدون عنوان")[:22]
+            rows.append([
+                InlineKeyboardButton(
+                    f"{title} · {campaign['reward_per_member']} نقطة · {progress}",
+                    callback_data=f"campaigns:claim:{campaign['campaign_id']}",
+                )
+            ])
+
+        if not rows:
+            await _safe_edit(
+                query,
+                "لا توجد حملات متاحة حاليًا.",
+                reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ القائمة", callback_data="user:home")]]),
+            )
+            return
+
         rows.append([InlineKeyboardButton("⬅️ القائمة", callback_data="user:home")])
-        await query.edit_message_text("📣 الحملات المتاحة\nاختر حملة لفتح رابطها وطلب تنفيذ المهمة:", reply_markup=InlineKeyboardMarkup(rows))
+        await _safe_edit(
+            query,
+            "📣 الحملات المتاحة\nاختر حملة لفتح رابطها وطلب تنفيذ المهمة:",
+            reply_markup=InlineKeyboardMarkup(rows),
+        )
         return
 
     if data == "campaigns:create":
         context.user_data["flow"] = "campaign_chat"
         context.user_data["flow_data"] = {}
-        await query.edit_message_text(
-            "➕ **إنشاء حملة جديدة**\n\nأرسل معرف القناة أو المجموعة العامة بهذا الشكل: `@username`\n\nيجب أن يكون البوت مشرفًا في القناة/المجموعة حتى يستطيع التحقق من العضوية.\nاكتب /cancel للإلغاء.",
+        await _safe_edit(
+            query,
+            "➕ **إنشاء حملة جديدة**\n\n"
+            "أرسل معرف القناة أو المجموعة العامة بهذا الشكل: `@username`\n\n"
+            "يجب أن يكون البوت مشرفًا في القناة/المجموعة حتى يستطيع التحقق من العضوية.\n"
+            "اكتب /cancel للإلغاء.",
             parse_mode="Markdown",
         )
         return
@@ -64,22 +133,33 @@ async def campaign_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         try:
             campaign_id = int(data.rsplit(":", 1)[1])
         except ValueError:
-            await query.edit_message_text("معرف الحملة غير صحيح.")
+            await _safe_edit(query, "معرف الحملة غير صحيح.")
             return
+
         campaign = await db.get_campaign(campaign_id)
         if not campaign or campaign["status"] != "active":
-            await query.edit_message_text("هذه الحملة لم تعد متاحة.")
+            await _safe_edit(query, "هذه الحملة لم تعد متاحة.")
             return
+
         if int(campaign["owner_id"]) == user_id:
-            await query.edit_message_text("لا يمكنك تنفيذ حملتك بنفسك.")
+            await _safe_edit(query, "لا يمكنك تنفيذ حملتك بنفسك.")
             return
-        await query.edit_message_text(
-            f"📣 {campaign['chat_title']}\n\nالمكافأة: {campaign['reward_per_member']} نقطة\nالتقدم: {campaign['paid_members']}/{campaign['target_members']}\n\n1. افتح القناة أو المجموعة وانضم إليها.\n2. ارجع واضغط زر (تحقّق من انضمامي).\n3. تبقى المكافأة معلّقة 24 ساعة ثم يُعاد التحقق من عضويتك.",
-            reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("فتح القناة/المجموعة", url=campaign["public_link"])],
-                [InlineKeyboardButton("تحقّق من انضمامي ✅", callback_data=f"campaigns:verify:{campaign_id}")],
-                [InlineKeyboardButton("⬅️ الحملات", callback_data="campaigns:list")],
-            ]),
+
+        buttons: list[list[InlineKeyboardButton]] = []
+        if campaign.get("public_link") and str(campaign["public_link"]).startswith(("https://", "http://")):
+            buttons.append([InlineKeyboardButton("فتح القناة/المجموعة", url=campaign["public_link"])])
+        buttons.append([InlineKeyboardButton("تحقّق من انضمامي ✅", callback_data=f"campaigns:verify:{campaign_id}")])
+        buttons.append([InlineKeyboardButton("⬅️ الحملات", callback_data="campaigns:list")])
+
+        await _safe_edit(
+            query,
+            f"📣 {campaign['chat_title']}\n\n"
+            f"المكافأة: {campaign['reward_per_member']} نقطة\n"
+            f"التقدم: {campaign['paid_members']}/{campaign['target_members']}\n\n"
+            "1. افتح القناة أو المجموعة وانضم إليها.\n"
+            "2. ارجع واضغط زر (تحقّق من انضمامي).\n"
+            "3. تبقى المكافأة معلّقة 24 ساعة ثم يُعاد التحقق من عضويتك.",
+            reply_markup=InlineKeyboardMarkup(buttons),
         )
         return
 
@@ -87,36 +167,46 @@ async def campaign_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         try:
             campaign_id = int(data.rsplit(":", 1)[1])
         except ValueError:
-            await query.edit_message_text("معرف الحملة غير صحيح.")
+            await _safe_edit(query, "معرف الحملة غير صحيح.")
             return
+
         campaign = await db.get_campaign(campaign_id)
         if not campaign or campaign["status"] != "active":
-            await query.edit_message_text("الحملة غير متاحة الآن.")
+            await _safe_edit(query, "الحملة غير متاحة الآن.")
             return
+
         if int(campaign["owner_id"]) == user_id:
-            await query.edit_message_text("لا يمكنك تنفيذ حملتك بنفسك.")
+            await _safe_edit(query, "لا يمكنك تنفيذ حملتك بنفسك.")
             return
-        limiter = context.application.bot_data["rate_limiter"]
-        if not limiter.allow(user_id):
-            await query.edit_message_text("طلباتك سريعة جدًا. انتظر قليلًا ثم حاول مرة أخرى.")
+
+        limiter = context.application.bot_data.get("rate_limiter")
+        if limiter is not None and not limiter.allow(user_id):
+            await _safe_edit(query, "طلباتك سريعة جدًا. انتظر قليلًا ثم حاول مرة أخرى.")
             return
+
         member_status = await user_is_member(context, campaign["chat_id"], user_id)
         if member_status is None:
-            await query.edit_message_text("تعذر التحقق الآن. حاول لاحقًا.")
+            await _safe_edit(query, "تعذر التحقق الآن. حاول لاحقًا.")
             return
+
         if not member_status:
-            await query.edit_message_text("لم نعثر على عضويتك. انضم أولًا ثم أعد المحاولة.")
+            await _safe_edit(query, "لم نعثر على عضويتك. انضم أولًا ثم أعد المحاولة.")
             return
+
         created = await db.create_claim(campaign_id, user_id)
+        back_markup = InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ الحملات", callback_data="campaigns:list")]])
         if created:
-            await query.edit_message_text(
-                "✅ تم تسجيل مشاركتك بنجاح.\n\nمكافأتك الآن معلّقة لمدة 24 ساعة. سيعيد البوت التحقق تلقائيًا، ثم يضيف النقاط إلى رصيدك عند نجاح التحقق.",
-                reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ الحملات", callback_data="campaigns:list")]]),
+            await _safe_edit(
+                query,
+                "✅ تم تسجيل مشاركتك بنجاح.\n\n"
+                "مكافأتك الآن معلّقة لمدة 24 ساعة. سيعيد البوت التحقق تلقائيًا، ثم يضيف النقاط إلى رصيدك عند نجاح التحقق.",
+                reply_markup=back_markup,
             )
         else:
-            await query.edit_message_text(
+            await _safe_edit(
+                query,
                 "تم تسجيل مطالبتك سابقًا، أو أن الحملة لم تعد متاحة. لا يمكن تسجيل المطالبة أكثر من مرة لكل مستخدم.",
-                reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ الحملات", callback_data="campaigns:list")]]),
+                reply_markup=back_markup,
             )
 
 
@@ -124,103 +214,127 @@ async def handle_campaign_creation_message(update: Update, context: ContextTypes
     """Consume a text message when the user is in the campaign-creation flow."""
     if not update.effective_user or not update.effective_message:
         return False
-    if context.user_data.get("flow") not in {"campaign_chat", "campaign_target", "campaign_reward"}:
+
+    flow = context.user_data.get("flow")
+    if flow not in _CAMPAIGN_FLOWS:
         return False
-    if not update.effective_message.text:
-        await update.effective_message.reply_text("أرسل نصًا صالحًا أو اكتب /cancel للإلغاء.")
+
+    msg = update.effective_message
+    if not msg.text:
+        await msg.reply_text("أرسل نصًا صالحًا أو اكتب /cancel للإلغاء.")
         return True
 
-    db: Database = context.application.bot_data["db"]
-    if await db.is_banned(update.effective_user.id):
-        context.user_data.pop("flow", None)
-        context.user_data.pop("flow_data", None)
-        await update.effective_message.reply_text("حسابك موقوف عن استخدام البوت.")
-        return True
-    flow = context.user_data.get("flow")
-    text = update.effective_message.text.strip()
     uid = update.effective_user.id
-    admin_id = context.application.bot_data["admin_id"]
+    db: Database = context.application.bot_data["db"]
+    admin_id = _get_admin_id(context)
+
     if await db.is_banned(uid):
-        context.user_data.pop("flow", None)
-        context.user_data.pop("flow_data", None)
-        await update.effective_message.reply_text("حسابك موقوف عن استخدام البوت.")
+        _clear_campaign_flow(context)
+        await msg.reply_text("حسابك موقوف عن استخدام البوت.")
         return True
-    if uid != admin_id:
-        if await db.get_setting("maintenance", "0") == "1":
-            context.user_data.pop("flow", None)
-            context.user_data.pop("flow_data", None)
-            await update.effective_message.reply_text("البوت في وضع الصيانة حاليًا.")
+
+    if admin_id is None or uid != admin_id:
+        if (await db.get_setting("maintenance", "0")) == "1":
+            _clear_campaign_flow(context)
+            await msg.reply_text("البوت في وضع الصيانة حاليًا.")
             return True
         ok, _, api_error = await check_user_memberships(uid, context, db)
         if not ok:
-            context.user_data.pop("flow", None)
-            context.user_data.pop("flow_data", None)
-            msg = "يجب استكمال الاشتراك الإجباري قبل متابعة إنشاء الحملة."
+            _clear_campaign_flow(context)
+            reply = "يجب استكمال الاشتراك الإجباري قبل متابعة إنشاء الحملة."
             if api_error:
-                msg += " تعذر التحقق من إحدى الجهات؛ يرجى إبلاغ المدير."
-            await update.effective_message.reply_text(msg, reply_markup=await build_membership_keyboard(db))
+                reply += " تعذر التحقق من إحدى الجهات؛ يرجى إبلاغ المدير."
+            await msg.reply_text(reply, reply_markup=await build_membership_keyboard(db))
             return True
+
+    text = msg.text.strip()
 
     if flow == "campaign_chat":
         if not re.fullmatch(r"@[A-Za-z0-9_]{5,32}", text):
-            await update.effective_message.reply_text("صيغة غير صحيحة. أرسل معرفًا عامًا مثل @mychannel.")
+            await msg.reply_text("صيغة غير صحيحة. أرسل معرفًا عامًا مثل @mychannel.")
             return True
+
         try:
             chat = await context.bot.get_chat(text)
         except Exception:
-            await update.effective_message.reply_text("لم أتمكن من العثور على القناة/المجموعة. تأكد من المعرف وأنها عامة.")
+            await msg.reply_text("لم أتمكن من العثور على القناة/المجموعة. تأكد من المعرف وأنها عامة.")
             return True
+
         if chat.type not in ("channel", "group", "supergroup"):
-            await update.effective_message.reply_text("هذا المعرف ليس قناة أو مجموعة.")
+            await msg.reply_text("هذا المعرف ليس قناة أو مجموعة.")
             return True
+
+        if not getattr(chat, "username", None):
+            await msg.reply_text("النسخة الأولى تدعم القنوات والمجموعات العامة ذات @username فقط.")
+            return True
+
         if not await bot_is_admin_in_chat(context, chat.id):
-            await update.effective_message.reply_text(
+            await msg.reply_text(
                 "يجب إضافة البوت مشرفًا في القناة/المجموعة أولًا، دون منحه صلاحيات نشر أو حذف غير لازمة. ثم أعد إرسال المعرف."
             )
             return True
-        if not getattr(chat, "username", None):
-            await update.effective_message.reply_text("النسخة الأولى تدعم القنوات والمجموعات العامة ذات @username فقط.")
-            return True
+
         context.user_data["flow_data"] = {
             "chat_id": str(chat.id),
             "chat_title": chat.title or text,
             "public_link": f"https://t.me/{chat.username}",
         }
         context.user_data["flow"] = "campaign_target"
-        await update.effective_message.reply_text("كم عدد الأعضاء المطلوبين؟ أرسل رقمًا من 1 إلى 100000.")
+        await msg.reply_text("كم عدد الأعضاء المطلوبين؟ أرسل رقمًا من 1 إلى 100000.")
         return True
 
     if flow == "campaign_target":
         target = is_positive_int(text, 100000)
         if not target:
-            await update.effective_message.reply_text("أرسل عددًا صحيحًا موجبًا لا يتجاوز 100000.")
+            await msg.reply_text("أرسل عددًا صحيحًا موجبًا لا يتجاوز 100000.")
             return True
-        context.user_data["flow_data"]["target"] = target
+
+        flow_data = context.user_data.setdefault("flow_data", {})
+        flow_data["target"] = target
         context.user_data["flow"] = "campaign_reward"
-        await update.effective_message.reply_text("كم نقطة مكافأة لكل عضو؟ أرسل رقمًا من 1 إلى 1000.")
+        await msg.reply_text("كم نقطة مكافأة لكل عضو؟ أرسل رقمًا من 1 إلى 1000.")
         return True
 
     if flow == "campaign_reward":
         reward = is_positive_int(text, 1000)
         if not reward:
-            await update.effective_message.reply_text("أرسل عددًا صحيحًا موجبًا لا يتجاوز 1000.")
+            await msg.reply_text("أرسل عددًا صحيحًا موجبًا لا يتجاوز 1000.")
             return True
-        data = context.user_data.get("flow_data", {})
+
+        data = context.user_data.get("flow_data") or {}
+        if not all(k in data for k in ("chat_id", "chat_title", "public_link", "target")):
+            _clear_campaign_flow(context)
+            await msg.reply_text("انتهت بيانات الحملة، ابدأ إنشاء الحملة من جديد.")
+            return True
+
         target = int(data["target"])
         budget = target * reward
-        if budget > 1_000_000:
-            await update.effective_message.reply_text("ميزانية الحملة كبيرة جدًا. خفّض العدد أو المكافأة.")
+        if budget > _MAX_CAMPAIGN_BUDGET:
+            await msg.reply_text("ميزانية الحملة كبيرة جدًا. خفّض العدد أو المكافأة.")
             return True
+
         ok, campaign_id, balance = await db.create_campaign(
-            uid, data["chat_id"], data["chat_title"], data["public_link"], target, reward
+            uid,
+            data["chat_id"],
+            data["chat_title"],
+            data["public_link"],
+            target,
+            reward,
         )
-        context.user_data.pop("flow", None)
-        context.user_data.pop("flow_data", None)
+        _clear_campaign_flow(context)
+
         if not ok:
-            await update.effective_message.reply_text(f"رصيدك غير كافٍ. الميزانية المطلوبة {budget} نقطة، ورصيدك المتاح {balance} نقطة.")
+            await msg.reply_text(
+                f"رصيدك غير كافٍ. الميزانية المطلوبة {budget} نقطة، ورصيدك المتاح {balance} نقطة."
+            )
             return True
-        await update.effective_message.reply_text(
-            f"✅ تم تسجيل الحملة رقم #{campaign_id}.\n\nالميزانية المحجوزة: {budget} نقطة.\nالرصيد المتبقي: {balance} نقطة.\n\nالحملة الآن قيد مراجعة المدير ولن تظهر للمستخدمين حتى اعتمادها."
+
+        await msg.reply_text(
+            f"✅ تم تسجيل الحملة رقم #{campaign_id}.\n\n"
+            f"الميزانية المحجوزة: {budget} نقطة.\n"
+            f"الرصيد المتبقي: {balance} نقطة.\n\n"
+            f"الحملة الآن قيد مراجعة المدير ولن تظهر للمستخدمين حتى اعتمادها."
         )
         return True
+
     return False
