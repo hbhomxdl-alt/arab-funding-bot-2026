@@ -6,12 +6,25 @@ Wants=network-online.target
 [Service]
 Type=simple
 User=botuser
+Group=botuser
 WorkingDirectory=/opt/arab_funding_bot
 EnvironmentFile=/opt/arab_funding_bot/.env
+Environment=PYTHONUNBUFFERED=1
 ExecStart=/opt/arab_funding_bot/.venv/bin/python /opt/arab_funding_bot/app.py
 Restart=always
 RestartSec=5
 TimeoutStopSec=30
+
+# Hardening & filesystem write scope
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/opt/arab_funding_bot/data /opt/arab_funding_bot/logs /opt/arab_funding_bot/backups
+
+# Logging
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=arab-funding-bot
 
 [Install]
 WantedBy=multi-user.target
