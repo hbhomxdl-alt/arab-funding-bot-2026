@@ -51,6 +51,58 @@ async def user_is_member(context: ContextTypes.DEFAULT_TYPE, chat_id: int | str,
         return None
 
 
+async def process_due_claims(context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Periodically review pending campaign claims and resolve eligible rewards."""
+    db: Database | None = context.application.bot_data.get("db")
+    if db is None:
+        return
+
+    get_due_fn = getattr(db, "get_due_claims", None) or getattr(db, "list_due_claims", None)
+    if not callable(get_due_fn):
+        return
+
+    try:
+        due_claims = await get_due_fn()
+    except Exception:
+        logger.exception("Failed to fetch due campaign claims")
+        return
+
+    if not due_claims:
+        return
+
+    for claim in due_claims:
+        claim_id = None
+        campaign_id = None
+        user_id = None
+        try:
+            claim_id = claim.get("claim_id") if isinstance(claim, dict) else getattr(claim, "claim_id", None)
+            campaign_id = claim.get("campaign_id") if isinstance(claim, dict) else getattr(claim, "campaign_id", None)
+            user_id = claim.get("user_id") if isinstance(claim, dict) else getattr(claim, "user_id", None)
+            chat_id = claim.get("chat_id") if isinstance(claim, dict) else getattr(claim, "chat_id", None)
+
+            if user_id is None or chat_id is None:
+                continue
+
+            member_status = await user_is_member(context, chat_id, int(user_id))
+            if member_status is None:
+                continue
+
+            approve_fn = getattr(db, "approve_claim", None) or getattr(db, "complete_claim", None)
+            reject_fn = getattr(db, "reject_claim", None) or getattr(db, "expire_claim", None)
+
+            if member_status and callable(approve_fn):
+                await approve_fn(claim_id)
+            elif (not member_status) and callable(reject_fn):
+                await reject_fn(claim_id)
+        except Exception:
+            logger.exception(
+                "Failed processing claim %s (campaign=%s, user=%s)",
+                claim_id,
+                campaign_id,
+                user_id,
+            )
+
+
 async def _safe_answer(query) -> None:
     if not query:
         return
