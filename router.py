@@ -6,9 +6,9 @@ from telegram import Update
 from telegram.error import TelegramError
 from telegram.ext import ContextTypes
 
-from handlers.admin import handle_admin_message
-from handlers.broadcast import run_broadcast
-from handlers.campaigns import handle_campaign_creation_message
+from admin import handle_admin_message
+from broadcast import run_broadcast
+from campaigns import handle_campaign_creation_message
 
 logger = logging.getLogger(__name__)
 
