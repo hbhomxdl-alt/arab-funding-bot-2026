@@ -1,168 +1,412 @@
 from __future__ import annotations
 
 import logging
-from logging.handlers import RotatingFileHandler
-from pathlib import Path
+import re
 
-from telegram import BotCommand, Update
-from telegram.ext import (
-    Application,
-    CallbackQueryHandler,
-    CommandHandler,
-    ContextTypes,
-    MessageHandler,
-    filters,
-)
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram.error import BadRequest, TelegramError
+from telegram.ext import ContextTypes
 
-from admin import admin_callback
-from campaigns import campaign_callback, process_due_claims
-from config import load_settings
 from database import Database
-from router import message_router
-from security import RateLimiter
-from start import cancel_command, start_command, stop_command
-from user import membership_callback, user_callback
+from membership import build_membership_keyboard, check_user_memberships
+from security import is_positive_int
 
 logger = logging.getLogger(__name__)
 
-_DEFAULT_RATE_LIMIT_MAX_EVENTS = 6
-_DEFAULT_RATE_LIMIT_PERIOD_SECONDS = 10
-_CLAIM_CHECK_INTERVAL_SECONDS = 300
-_BACKUP_INTERVAL_SECONDS = 24 * 60 * 60
+_CAMPAIGN_FLOWS = {"campaign_chat", "campaign_target", "campaign_reward"}
+_ALLOWED_CHAT_TYPES = ("channel", "group", "supergroup")
+_ACTIVE_MEMBER_STATUSES = {"member", "administrator", "creator"}
+_MAX_CAMPAIGN_BUDGET = 1_000_000
 
 
-def configure_logging(log_path: Path | str) -> None:
-    resolved_log_path = Path(log_path)
-    resolved_log_path.parent.mkdir(parents=True, exist_ok=True)
-
-    root = logging.getLogger()
-    root.setLevel(logging.INFO)
-    formatter = logging.Formatter("%(asctime)s | %(levelname)s | %(name)s | %(message)s")
-
-    file_handler = RotatingFileHandler(
-        resolved_log_path,
-        maxBytes=3_000_000,
-        backupCount=5,
-        encoding="utf-8",
-    )
-    file_handler.setFormatter(formatter)
-
-    stream_handler = logging.StreamHandler()
-    stream_handler.setFormatter(formatter)
-
-    root.handlers.clear()
-    root.addHandler(file_handler)
-    root.addHandler(stream_handler)
+def _get_admin_id(context: ContextTypes.DEFAULT_TYPE) -> int | None:
+    admin_id = context.application.bot_data.get("admin_id")
+    try:
+        return int(admin_id) if admin_id is not None else None
+    except (TypeError, ValueError):
+        return None
 
 
-async def post_init(application: Application) -> None:
-    settings = application.bot_data["settings"]
-    db = Database(Path(settings.database_path))
-    await db.connect()
-    if getattr(settings, "required_chats", None):
-        await db.seed_required_chats(settings.required_chats)
-    application.bot_data["db"] = db
-
-    await application.bot.set_my_commands([
-        BotCommand("start", "فتح القائمة الرئيسية"),
-        BotCommand("stop", "إيقاف رسائل الإذاعة الاختيارية"),
-        BotCommand("cancel", "إلغاء العملية الحالية"),
-    ])
-    logger.info("Bot initialized. Database: %s", settings.database_path)
+def _clear_campaign_flow(context: ContextTypes.DEFAULT_TYPE) -> None:
+    context.user_data.pop("flow", None)
+    context.user_data.pop("flow_data", None)
 
 
-async def post_shutdown(application: Application) -> None:
-    db: Database | None = application.bot_data.get("db")
-    if db is not None:
-        await db.close()
-    logger.info("Bot shutdown complete")
+async def bot_is_admin_in_chat(context: ContextTypes.DEFAULT_TYPE, chat_id: int | str) -> bool:
+    try:
+        me = await context.bot.get_me()
+        member = await context.bot.get_chat_member(chat_id=chat_id, user_id=me.id)
+        return getattr(member, "status", None) in ("administrator", "creator")
+    except TelegramError as exc:
+        logger.warning("Failed to check bot admin status in %s: %s", chat_id, exc)
+        return False
 
 
-async def backup_job(context: ContextTypes.DEFAULT_TYPE) -> None:
+async def user_is_member(context: ContextTypes.DEFAULT_TYPE, chat_id: int | str, user_id: int) -> bool | None:
+    try:
+        member = await context.bot.get_chat_member(chat_id=chat_id, user_id=user_id)
+        return getattr(member, "status", None) in _ACTIVE_MEMBER_STATUSES
+    except TelegramError as exc:
+        logger.warning("Failed to check user %s membership in %s: %s", user_id, chat_id, exc)
+        return None
+
+
+async def process_due_claims(context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Periodically review pending campaign claims and resolve eligible rewards."""
     db: Database | None = context.application.bot_data.get("db")
-    settings = context.application.bot_data.get("settings")
-    if db is None or settings is None:
-        logger.warning("Skipping scheduled backup: database or settings not initialized")
+    if db is None:
+        return
+
+    get_due_fn = getattr(db, "get_due_claims", None) or getattr(db, "list_due_claims", None)
+    if not callable(get_due_fn):
         return
 
     try:
-        backup_dir = Path(settings.database_path).parent / "backups"
-        backup_path = await db.create_backup(backup_dir)
-        logger.info("SQLite backup created: %s", backup_path)
+        due_claims = await get_due_fn()
     except Exception:
-        logger.exception("Scheduled SQLite backup failed")
+        logger.exception("Failed to fetch due campaign claims")
+        return
+
+    if not due_claims:
+        return
+
+    for claim in due_claims:
+        try:
+            claim_id = claim.get("claim_id") if isinstance(claim, dict) else getattr(claim, "claim_id", None)
+            campaign_id = claim.get("campaign_id") if isinstance(claim, dict) else getattr(claim, "campaign_id", None)
+            user_id = claim.get("user_id") if isinstance(claim, dict) else getattr(claim, "user_id", None)
+            chat_id = claim.get("chat_id") if isinstance(claim, dict) else getattr(claim, "chat_id", None)
+
+            if user_id is None or chat_id is None:
+                continue
+
+            member_status = await user_is_member(context, chat_id, int(user_id))
+            if member_status is None:
+                continue
+
+            approve_fn = getattr(db, "approve_claim", None) or getattr(db, "complete_claim", None)
+            reject_fn = getattr(db, "reject_claim", None) or getattr(db, "expire_claim", None)
+
+            if member_status and callable(approve_fn):
+                await approve_fn(claim_id)
+            elif (not member_status) and callable(reject_fn):
+                await reject_fn(claim_id)
+        except Exception:
+            logger.exception("Failed processing claim %s (campaign=%s, user=%s)", claim, campaign_id, user_id)
 
 
-async def error_handler(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
-    error = context.error
-    update_id = getattr(update, "update_id", None)
-    if error:
-        logger.error(
-            "Unhandled update exception (update_id=%s)",
-            update_id,
-            exc_info=(type(error), error, error.__traceback__),
+async def _safe_answer(query) -> None:
+    if not query:
+        return
+    try:
+        await query.answer()
+    except BadRequest:
+        pass
+
+
+async def _safe_edit(
+    query,
+    text: str,
+    reply_markup: InlineKeyboardMarkup | None = None,
+    parse_mode: str | None = None,
+) -> None:
+    if not query:
+        return
+    try:
+        await query.edit_message_text(
+            text=text,
+            reply_markup=reply_markup,
+            parse_mode=parse_mode,
         )
-    else:
-        logger.error("Unhandled update exception without error details (update_id=%s)", update_id)
+    except BadRequest as exc:
+        if "Message is not modified" in str(exc):
+            return
+        logger.warning("Failed to edit campaign message: %s", exc)
 
 
-def main() -> None:
-    settings = load_settings()
-    configure_logging(settings.log_path)
+async def _check_access(
+    user_id: int,
+    admin_id: int | None,
+    db: Database,
+    context: ContextTypes.DEFAULT_TYPE,
+    *,
+    maintenance_for_memberships: bool = False,
+) -> tuple[bool, str | None, InlineKeyboardMarkup | None]:
+    if await db.is_banned(user_id):
+        return False, "🚫 حسابك موقوف عن استخدام البوت.", None
 
-    if not settings.bot_token:
-        raise RuntimeError("BOT_TOKEN is missing in configuration.")
+    if admin_id is None or user_id != admin_id:
+        if (await db.get_setting("maintenance", "0")) == "1":
+            return False, "🛠 البوت في وضع الصيانة حاليًا.", None
 
-    application = (
-        Application.builder()
-        .token(settings.bot_token)
-        .concurrent_updates(16)
-        .post_init(post_init)
-        .post_shutdown(post_shutdown)
-        .build()
+        ok, _, api_error = await check_user_memberships(user_id, context, db)
+        if not ok:
+            if maintenance_for_memberships:
+                msg = "يجب استكمال الاشتراك الإجباري قبل متابعة إنشاء الحملة."
+                if api_error:
+                    msg += " تعذر التحقق من إحدى الجهات؛ يرجى إبلاغ المدير."
+            else:
+                msg = "تعذر التحقق من الاشتراك؛ يرجى إبلاغ المدير." if api_error else "يجب استكمال الاشتراك أولًا."
+            return False, msg, await build_membership_keyboard(db)
+
+    return True, None, None
+
+
+async def campaign_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    await _safe_answer(query)
+    if not query or not query.from_user:
+        return
+
+    user_id = query.from_user.id
+    db: Database = context.application.bot_data["db"]
+    data = query.data or ""
+    admin_id = _get_admin_id(context)
+
+    allowed, denial_msg, denial_markup = await _check_access(user_id, admin_id, db, context)
+    if not allowed:
+        await _safe_edit(query, denial_msg or "تعذر متابعة الطلب.", reply_markup=denial_markup)
+        return
+
+    if data == "campaigns:list":
+        campaigns = await db.list_campaigns("active", 15)
+        rows: list[list[InlineKeyboardButton]] = []
+        for campaign in campaigns:
+            if int(campaign["owner_id"]) == user_id:
+                continue
+            progress = f"{campaign['paid_members']}/{campaign['target_members']}"
+            title = (campaign["chat_title"] or "بدون عنوان")[:22]
+            rows.append([
+                InlineKeyboardButton(
+                    f"{title} · {campaign['reward_per_member']} نقطة · {progress}",
+                    callback_data=f"campaigns:claim:{campaign['campaign_id']}",
+                )
+            ])
+
+        if not rows:
+            await _safe_edit(
+                query,
+                "لا توجد حملات متاحة حاليًا.",
+                reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ القائمة", callback_data="user:home")]]),
+            )
+            return
+
+        rows.append([InlineKeyboardButton("⬅️ القائمة", callback_data="user:home")])
+        await _safe_edit(
+            query,
+            "📣 الحملات المتاحة\nاختر حملة لفتح رابطها وطلب تنفيذ المهمة:",
+            reply_markup=InlineKeyboardMarkup(rows),
+        )
+        return
+
+    if data == "campaigns:create":
+        context.user_data["flow"] = "campaign_chat"
+        context.user_data["flow_data"] = {}
+        await _safe_edit(
+            query,
+            "➕ **إنشاء حملة جديدة**\n\n"
+            "أرسل معرف القناة أو المجموعة العامة بهذا الشكل: `@username`\n\n"
+            "يجب أن يكون البوت مشرفًا في القناة/المجموعة حتى يستطيع التحقق من العضوية.\n"
+            "اكتب /cancel للإلغاء.",
+            parse_mode="Markdown",
+        )
+        return
+
+    if data.startswith("campaigns:claim:"):
+        try:
+            campaign_id = int(data.rsplit(":", 1)[1])
+        except ValueError:
+            await _safe_edit(query, "معرف الحملة غير صحيح.")
+            return
+
+        campaign = await db.get_campaign(campaign_id)
+        if not campaign or campaign["status"] != "active":
+            await _safe_edit(query, "هذه الحملة لم تعد متاحة.")
+            return
+
+        if int(campaign["owner_id"]) == user_id:
+            await _safe_edit(query, "لا يمكنك تنفيذ حملتك بنفسك.")
+            return
+
+        buttons: list[list[InlineKeyboardButton]] = []
+        if campaign.get("public_link") and str(campaign["public_link"]).startswith(("https://", "http://")):
+            buttons.append([InlineKeyboardButton("فتح القناة/المجموعة", url=campaign["public_link"])])
+        buttons.append([InlineKeyboardButton("تحقّق من انضمامي ✅", callback_data=f"campaigns:verify:{campaign_id}")])
+        buttons.append([InlineKeyboardButton("⬅️ الحملات", callback_data="campaigns:list")])
+
+        await _safe_edit(
+            query,
+            f"📣 {campaign['chat_title']}\n\n"
+            f"المكافأة: {campaign['reward_per_member']} نقطة\n"
+            f"التقدم: {campaign['paid_members']}/{campaign['target_members']}\n\n"
+            "1. افتح القناة أو المجموعة وانضم إليها.\n"
+            "2. ارجع واضغط زر (تحقّق من انضمامي).\n"
+            "3. تبقى المكافأة معلّقة 24 ساعة ثم يُعاد التحقق من عضويتك.",
+            reply_markup=InlineKeyboardMarkup(buttons),
+        )
+        return
+
+    if data.startswith("campaigns:verify:"):
+        try:
+            campaign_id = int(data.rsplit(":", 1)[1])
+        except ValueError:
+            await _safe_edit(query, "معرف الحملة غير صحيح.")
+            return
+
+        campaign = await db.get_campaign(campaign_id)
+        if not campaign or campaign["status"] != "active":
+            await _safe_edit(query, "الحملة غير متاحة الآن.")
+            return
+
+        if int(campaign["owner_id"]) == user_id:
+            await _safe_edit(query, "لا يمكنك تنفيذ حملتك بنفسك.")
+            return
+
+        limiter = context.application.bot_data.get("rate_limiter")
+        if limiter is not None and not limiter.allow(user_id):
+            await _safe_edit(query, "طلباتك سريعة جدًا. انتظر قليلًا ثم حاول مرة أخرى.")
+            return
+
+        member_status = await user_is_member(context, campaign["chat_id"], user_id)
+        if member_status is None:
+            await _safe_edit(query, "تعذر التحقق الآن. حاول لاحقًا.")
+            return
+
+        if not member_status:
+            await _safe_edit(query, "لم نعثر على عضويتك. انضم أولًا ثم أعد المحاولة.")
+            return
+
+        created = await db.create_claim(campaign_id, user_id)
+        back_markup = InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ الحملات", callback_data="campaigns:list")]])
+        if created:
+            await _safe_edit(
+                query,
+                "✅ تم تسجيل مشاركتك بنجاح.\n\n"
+                "مكافأتك الآن معلّقة لمدة 24 ساعة. سيعيد البوت التحقق تلقائيًا، ثم يضيف النقاط إلى رصيدك عند نجاح التحقق.",
+                reply_markup=back_markup,
+            )
+        else:
+            await _safe_edit(
+                query,
+                "تم تسجيل مطالبتك سابقًا، أو أن الحملة لم تعد متاحة. لا يمكن تسجيل المطالبة أكثر من مرة لكل مستخدم.",
+                reply_markup=back_markup,
+            )
+
+
+async def handle_campaign_creation_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
+    """Consume a text message when the user is in the campaign-creation flow."""
+    if not update.effective_user or not update.effective_message:
+        return False
+
+    flow = context.user_data.get("flow")
+    if flow not in _CAMPAIGN_FLOWS:
+        return False
+
+    msg = update.effective_message
+    if not msg.text:
+        await msg.reply_text("أرسل نصًا صالحًا أو اكتب /cancel للإلغاء.")
+        return True
+
+    uid = update.effective_user.id
+    db: Database = context.application.bot_data["db"]
+    admin_id = _get_admin_id(context)
+
+    allowed, denial_msg, denial_markup = await _check_access(
+        uid, admin_id, db, context, maintenance_for_memberships=True
     )
+    if not allowed:
+        _clear_campaign_flow(context)
+        await msg.reply_text(denial_msg or "تعذر متابعة إنشاء الحملة.", reply_markup=denial_markup)
+        return True
 
-    application.bot_data["settings"] = settings
-    application.bot_data["admin_id"] = settings.admin_id
-    application.bot_data["contact_username"] = settings.contact_username
-    application.bot_data["broadcast_delay"] = settings.broadcast_delay
-    application.bot_data["retention_hours"] = settings.retention_hours
-    application.bot_data["rate_limiter"] = RateLimiter(
-        max_events=_DEFAULT_RATE_LIMIT_MAX_EVENTS,
-        period_seconds=_DEFAULT_RATE_LIMIT_PERIOD_SECONDS,
-    )
+    text = msg.text.strip()
 
-    application.add_handler(CommandHandler("start", start_command))
-    application.add_handler(CommandHandler("stop", stop_command))
-    application.add_handler(CommandHandler("cancel", cancel_command))
+    if flow == "campaign_chat":
+        if not re.fullmatch(r"@[A-Za-z0-9_]{5,32}", text):
+            await msg.reply_text("صيغة غير صحيحة. أرسل معرفًا عامًا مثل @mychannel.")
+            return True
 
-    application.add_handler(CallbackQueryHandler(membership_callback, pattern=r"^membership:"))
-    application.add_handler(CallbackQueryHandler(user_callback, pattern=r"^user:"))
-    application.add_handler(CallbackQueryHandler(campaign_callback, pattern=r"^campaigns:"))
-    application.add_handler(CallbackQueryHandler(admin_callback, pattern=r"^admin:"))
+        try:
+            chat = await context.bot.get_chat(text)
+        except Exception:
+            await msg.reply_text("لم أتمكن من العثور على القناة/المجموعة. تأكد من المعرف وأنها عامة.")
+            return True
 
-    application.add_handler(MessageHandler(filters.ALL & ~filters.COMMAND, message_router))
-    application.add_error_handler(error_handler)
+        if chat.type not in _ALLOWED_CHAT_TYPES:
+            await msg.reply_text("هذا المعرف ليس قناة أو مجموعة.")
+            return True
 
-    if application.job_queue:
-        application.job_queue.run_repeating(
-            process_due_claims,
-            interval=_CLAIM_CHECK_INTERVAL_SECONDS,
-            first=45,
-            name="verify_pending_campaign_claims",
+        if not getattr(chat, "username", None):
+            await msg.reply_text("النسخة الأولى تدعم القنوات والمجموعات العامة ذات @username فقط.")
+            return True
+
+        if not await bot_is_admin_in_chat(context, chat.id):
+            await msg.reply_text(
+                "يجب إضافة البوت مشرفًا في القناة/المجموعة أولًا، دون منحه صلاحيات نشر أو حذف غير لازمة. ثم أعد إرسال المعرف."
+            )
+            return True
+
+        context.user_data["flow_data"] = {
+            "chat_id": str(chat.id),
+            "chat_title": chat.title or text,
+            "public_link": f"https://t.me/{chat.username}",
+        }
+        context.user_data["flow"] = "campaign_target"
+        await msg.reply_text("كم عدد الأعضاء المطلوبين؟ أرسل رقمًا من 1 إلى 100000.")
+        return True
+
+    if flow == "campaign_target":
+        target = is_positive_int(text, 100000)
+        if not target:
+            await msg.reply_text("أرسل عددًا صحيحًا موجبًا لا يتجاوز 100000.")
+            return True
+
+        flow_data = context.user_data.setdefault("flow_data", {})
+        flow_data["target"] = target
+        context.user_data["flow"] = "campaign_reward"
+        await msg.reply_text("كم نقطة مكافأة لكل عضو؟ أرسل رقمًا من 1 إلى 1000.")
+        return True
+
+    if flow == "campaign_reward":
+        reward = is_positive_int(text, 1000)
+        if not reward:
+            await msg.reply_text("أرسل عددًا صحيحًا موجبًا لا يتجاوز 1000.")
+            return True
+
+        data = context.user_data.get("flow_data") or {}
+        if not all(k in data for k in ("chat_id", "chat_title", "public_link", "target")):
+            _clear_campaign_flow(context)
+            await msg.reply_text("انتهت بيانات الحملة، ابدأ إنشاء الحملة من جديد.")
+            return True
+
+        target = int(data["target"])
+        budget = target * reward
+        if budget > _MAX_CAMPAIGN_BUDGET:
+            await msg.reply_text("ميزانية الحملة كبيرة جدًا. خفّض العدد أو المكافأة.")
+            return True
+
+        ok, campaign_id, balance = await db.create_campaign(
+            uid,
+            data["chat_id"],
+            data["chat_title"],
+            data["public_link"],
+            target,
+            reward,
         )
-        application.job_queue.run_repeating(
-            backup_job,
-            interval=_BACKUP_INTERVAL_SECONDS,
-            first=90,
-            name="sqlite_daily_backup",
+        _clear_campaign_flow(context)
+
+        if not ok:
+            await msg.reply_text(
+                f"رصيدك غير كافٍ. الميزانية المطلوبة {budget} نقطة، ورصيدك المتاح {balance} نقطة."
+            )
+            return True
+
+        await msg.reply_text(
+            f"✅ تم تسجيل الحملة رقم #{campaign_id}.\n\n"
+            f"الميزانية المحجوزة: {budget} نقطة.\n"
+            f"الرصيد المتبقي: {balance} نقطة.\n\n"
+            f"الحملة الآن قيد مراجعة المدير ولن تظهر للمستخدمين حتى اعتمادها."
         )
-    else:
-        raise RuntimeError("JobQueue is unavailable. Install python-telegram-bot[job-queue].")
+        return True
 
-    logger.info("Starting Telegram polling")
-    application.run_polling(drop_pending_updates=True, allowed_updates=Update.ALL_TYPES)
-
-
-if __name__ == "__main__":
-    main()
+    return False
