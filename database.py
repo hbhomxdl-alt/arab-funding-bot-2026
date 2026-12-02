@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 from datetime import datetime, timezone
 from pathlib import Path
+import sqlite3
 from typing import Any
 
 import aiosqlite
@@ -22,7 +23,7 @@ class Database:
 
     async def connect(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.conn = await aiosqlite.connect(self.path)
+        self.conn = await aiosqlite.connect(self.path, timeout=30.0)
         self.conn.row_factory = aiosqlite.Row
         await self.conn.execute("PRAGMA journal_mode=WAL")
         await self.conn.execute("PRAGMA foreign_keys=ON")
@@ -30,9 +31,10 @@ class Database:
         await self._create_schema()
 
     async def close(self) -> None:
-        if self.conn:
-            await self.conn.close()
-            self.conn = None
+        conn = self.conn
+        self.conn = None
+        if conn is not None:
+            await conn.close()
 
     def _db(self) -> aiosqlite.Connection:
         if self.conn is None:
@@ -143,7 +145,6 @@ class Database:
             );
             """
         )
-        await db.commit()
         defaults = {
             "daily_reward": "5",
             "referral_inviter_reward": "10",
@@ -164,7 +165,13 @@ class Database:
                 )
             await db.commit()
 
-    async def ensure_user(self, user_id: int, username: str | None, first_name: str, referrer: int | None = None) -> bool:
+    async def ensure_user(
+        self,
+        user_id: int,
+        username: str | None,
+        first_name: str,
+        referrer: int | None = None,
+    ) -> bool:
         async with self.lock:
             db = self._db()
             cur = await db.execute("SELECT user_id FROM users WHERE user_id=?", (user_id,))
@@ -177,15 +184,16 @@ class Database:
                 )
                 await db.commit()
                 return False
-            if referrer == user_id:
-                referrer = None
-            cur = await db.execute("SELECT user_id FROM users WHERE user_id=?", (referrer,)) if referrer else None
-            valid_ref = (await cur.fetchone()) if cur else None
-            if not valid_ref:
-                referrer = None
+
+            valid_ref_id: int | None = None
+            if referrer is not None and referrer != user_id:
+                ref_cur = await db.execute("SELECT user_id FROM users WHERE user_id=?", (referrer,))
+                if await ref_cur.fetchone():
+                    valid_ref_id = referrer
+
             await db.execute(
                 "INSERT INTO users(user_id,username,first_name,referred_by,created_at,last_seen) VALUES(?,?,?,?,?,?)",
-                (user_id, username, first_name or "", referrer, now, now),
+                (user_id, username, first_name or "", valid_ref_id, now, now),
             )
             await db.commit()
             return True
@@ -196,14 +204,19 @@ class Database:
         return dict(row) if row else None
 
     async def is_banned(self, user_id: int) -> bool:
-        cur = await self._db().execute("SELECT is_banned FROM users WHERE user_id=?", (user_id,))
+        cur = await self._db().execute(
+            "SELECT 1 FROM users u "
+            "LEFT JOIN banned_users b ON b.user_id = u.user_id "
+            "WHERE u.user_id=? AND (u.is_banned=1 OR b.user_id IS NOT NULL)",
+            (user_id,),
+        )
         row = await cur.fetchone()
-        return bool(row and row[0])
+        return bool(row)
 
     async def get_setting(self, key: str, default: str = "0") -> str:
         cur = await self._db().execute("SELECT value FROM settings WHERE key=?", (key,))
         row = await cur.fetchone()
-        return str(row[0]) if row else default
+        return str(row[0]) if row and row[0] is not None else default
 
     async def set_setting(self, key: str, value: str) -> None:
         async with self.lock:
@@ -213,11 +226,19 @@ class Database:
             )
             await self._db().commit()
 
-    async def change_points(self, user_id: int, amount: int, kind: str, note: str, ref_id: str | None = None) -> tuple[bool, int]:
+    async def change_points(
+        self,
+        user_id: int,
+        amount: int,
+        kind: str,
+        note: str,
+        ref_id: str | None = None,
+    ) -> tuple[bool, int]:
         """Atomic wallet change; amount can be negative. Returns (success, new balance)."""
         if amount == 0:
             user = await self.get_user(user_id)
             return (user is not None, int(user["balance"]) if user else 0)
+
         async with self.lock:
             db = self._db()
             await db.execute("BEGIN IMMEDIATE")
@@ -227,10 +248,12 @@ class Database:
                 if not row:
                     await db.rollback()
                     return False, 0
+
                 new_balance = int(row[0]) + amount
                 if new_balance < 0:
                     await db.rollback()
                     return False, int(row[0])
+
                 await db.execute("UPDATE users SET balance=? WHERE user_id=?", (new_balance, user_id))
                 await db.execute(
                     "INSERT INTO transactions(user_id,amount,kind,ref_id,note,created_at) VALUES(?,?,?,?,?,?)",
@@ -242,6 +265,16 @@ class Database:
                 await db.rollback()
                 raise
 
+    async def _get_int_setting_tx(self, db: aiosqlite.Connection, key: str, default: int) -> int:
+        cur = await db.execute("SELECT value FROM settings WHERE key=?", (key,))
+        row = await cur.fetchone()
+        if not row or row[0] is None:
+            return default
+        try:
+            return max(0, int(row[0]))
+        except (TypeError, ValueError):
+            return default
+
     async def activate_referral(self, referred_id: int) -> bool:
         async with self.lock:
             db = self._db()
@@ -252,16 +285,21 @@ class Database:
                 if not row or not row[0]:
                     await db.rollback()
                     return False
+
                 inviter_id = int(row[0])
                 cur = await db.execute("SELECT referred_id FROM referrals WHERE referred_id=?", (referred_id,))
                 if await cur.fetchone():
                     await db.rollback()
                     return False
-                cur = await db.execute("SELECT value FROM settings WHERE key='referral_inviter_reward'")
-                inviter_reward = int((await cur.fetchone())[0])
-                cur = await db.execute("SELECT value FROM settings WHERE key='referral_new_user_reward'")
-                new_reward = int((await cur.fetchone())[0])
-                await db.execute("INSERT INTO referrals(referred_id,inviter_id,created_at) VALUES(?,?,?)", (referred_id, inviter_id, utc_now()))
+
+                inviter_reward = await self._get_int_setting_tx(db, "referral_inviter_reward", 10)
+                new_reward = await self._get_int_setting_tx(db, "referral_new_user_reward", 5)
+                now = utc_now()
+
+                await db.execute(
+                    "INSERT INTO referrals(referred_id,inviter_id,created_at) VALUES(?,?,?)",
+                    (referred_id, inviter_id, now),
+                )
                 for uid, amount, kind, note in (
                     (inviter_id, inviter_reward, "referral", f"إحالة المستخدم {referred_id}"),
                     (referred_id, new_reward, "welcome_referral", "مكافأة التسجيل عبر الإحالة"),
@@ -270,7 +308,7 @@ class Database:
                         await db.execute("UPDATE users SET balance=balance+? WHERE user_id=?", (amount, uid))
                         await db.execute(
                             "INSERT INTO transactions(user_id,amount,kind,ref_id,note,created_at) VALUES(?,?,?,?,?,?)",
-                            (uid, amount, kind, str(referred_id), note, utc_now()),
+                            (uid, amount, kind, str(referred_id), note, now),
                         )
                 await db.commit()
                 return True
@@ -283,27 +321,44 @@ class Database:
             db = self._db()
             await db.execute("BEGIN IMMEDIATE")
             try:
-                cur = await db.execute("SELECT 1 FROM daily_rewards WHERE user_id=? AND reward_date=?", (user_id, local_date))
+                cur = await db.execute(
+                    "SELECT 1 FROM daily_rewards WHERE user_id=? AND reward_date=?",
+                    (user_id, local_date),
+                )
                 if await cur.fetchone():
                     cur = await db.execute("SELECT balance FROM users WHERE user_id=?", (user_id,))
                     row = await cur.fetchone()
                     await db.rollback()
                     return False, int(row[0]) if row else 0
-                await db.execute("INSERT INTO daily_rewards(user_id,reward_date,amount,created_at) VALUES(?,?,?,?)", (user_id, local_date, reward, utc_now()))
+
+                now = utc_now()
+                await db.execute(
+                    "INSERT INTO daily_rewards(user_id,reward_date,amount,created_at) VALUES(?,?,?,?)",
+                    (user_id, local_date, reward, now),
+                )
                 await db.execute("UPDATE users SET balance=balance+? WHERE user_id=?", (reward, user_id))
                 await db.execute(
                     "INSERT INTO transactions(user_id,amount,kind,ref_id,note,created_at) VALUES(?,?,?,?,?,?)",
-                    (user_id, reward, "daily", local_date, "الهدية اليومية", utc_now()),
+                    (user_id, reward, "daily", local_date, "الهدية اليومية", now),
                 )
                 cur = await db.execute("SELECT balance FROM users WHERE user_id=?", (user_id,))
-                balance = int((await cur.fetchone())[0])
+                row = await cur.fetchone()
+                balance = int(row[0]) if row else 0
                 await db.commit()
                 return True, balance
             except Exception:
                 await db.rollback()
                 raise
 
-    async def create_campaign(self, owner_id: int, chat_id: str, chat_title: str, public_link: str, target: int, reward: int) -> tuple[bool, int, int]:
+    async def create_campaign(
+        self,
+        owner_id: int,
+        chat_id: str,
+        chat_title: str,
+        public_link: str,
+        target: int,
+        reward: int,
+    ) -> tuple[bool, int, int]:
         budget = target * reward
         async with self.lock:
             db = self._db()
@@ -314,18 +369,22 @@ class Database:
                 if not row or int(row[0]) < budget:
                     await db.rollback()
                     return False, 0, int(row[0]) if row else 0
-                await db.execute("UPDATE users SET balance=balance-? WHERE user_id=?", (budget, owner_id))
+
+                now = utc_now()
+                new_balance = int(row[0]) - budget
+                await db.execute("UPDATE users SET balance=? WHERE user_id=?", (new_balance, owner_id))
                 cur = await db.execute(
-                    "INSERT INTO campaigns(owner_id,chat_id,chat_title,public_link,target_members,reward_per_member,funded_remaining,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)",
-                    (owner_id, chat_id, chat_title, public_link, target, reward, budget, utc_now(), utc_now()),
+                    "INSERT INTO campaigns(owner_id,chat_id,chat_title,public_link,target_members,reward_per_member,funded_remaining,created_at,updated_at) "
+                    "VALUES(?,?,?,?,?,?,?,?,?)",
+                    (owner_id, chat_id, chat_title, public_link, target, reward, budget, now, now),
                 )
                 campaign_id = int(cur.lastrowid)
                 await db.execute(
                     "INSERT INTO transactions(user_id,amount,kind,ref_id,note,created_at) VALUES(?,?,?,?,?,?)",
-                    (owner_id, -budget, "campaign_fund", str(campaign_id), f"حجز ميزانية الحملة #{campaign_id}", utc_now()),
+                    (owner_id, -budget, "campaign_fund", str(campaign_id), f"حجز ميزانية الحملة #{campaign_id}", now),
                 )
                 await db.commit()
-                return True, campaign_id, int(row[0]) - budget
+                return True, campaign_id, new_balance
             except Exception:
                 await db.rollback()
                 raise
@@ -337,9 +396,15 @@ class Database:
 
     async def list_campaigns(self, status: str | None = None, limit: int = 15) -> list[dict[str, Any]]:
         if status:
-            cur = await self._db().execute("SELECT * FROM campaigns WHERE status=? ORDER BY campaign_id DESC LIMIT ?", (status, limit))
+            cur = await self._db().execute(
+                "SELECT * FROM campaigns WHERE status=? ORDER BY campaign_id DESC LIMIT ?",
+                (status, limit),
+            )
         else:
-            cur = await self._db().execute("SELECT * FROM campaigns ORDER BY campaign_id DESC LIMIT ?", (limit,))
+            cur = await self._db().execute(
+                "SELECT * FROM campaigns ORDER BY campaign_id DESC LIMIT ?",
+                (limit,),
+            )
         return [dict(r) for r in await cur.fetchall()]
 
     async def update_campaign_status(self, campaign_id: int, status: str) -> bool:
@@ -352,7 +417,9 @@ class Database:
                 if not campaign:
                     await db.rollback()
                     return False
+
                 old_status = str(campaign["status"])
+                now = utc_now()
                 if status == "cancelled" and old_status != "cancelled":
                     refund = int(campaign["funded_remaining"])
                     owner_id = int(campaign["owner_id"])
@@ -360,12 +427,28 @@ class Database:
                         await db.execute("UPDATE users SET balance=balance+? WHERE user_id=?", (refund, owner_id))
                         await db.execute(
                             "INSERT INTO transactions(user_id,amount,kind,ref_id,note,created_at) VALUES(?,?,?,?,?,?)",
-                            (owner_id, refund, "campaign_refund", str(campaign_id), f"استرداد المتبقي من الحملة #{campaign_id}", utc_now()),
+                            (
+                                owner_id,
+                                refund,
+                                "campaign_refund",
+                                str(campaign_id),
+                                f"استرداد المتبقي من الحملة #{campaign_id}",
+                                now,
+                            ),
                         )
-                    await db.execute("UPDATE campaigns SET funded_remaining=0,status=?,updated_at=? WHERE campaign_id=?", (status, utc_now(), campaign_id))
-                    await db.execute("UPDATE campaign_claims SET status='rejected' WHERE campaign_id=? AND status='pending'", (campaign_id,))
+                    await db.execute(
+                        "UPDATE campaigns SET funded_remaining=0,status=?,updated_at=? WHERE campaign_id=?",
+                        (status, now, campaign_id),
+                    )
+                    await db.execute(
+                        "UPDATE campaign_claims SET status='rejected' WHERE campaign_id=? AND status='pending'",
+                        (campaign_id,),
+                    )
                 else:
-                    await db.execute("UPDATE campaigns SET status=?,updated_at=? WHERE campaign_id=?", (status, utc_now(), campaign_id))
+                    await db.execute(
+                        "UPDATE campaigns SET status=?,updated_at=? WHERE campaign_id=?",
+                        (status, now, campaign_id),
+                    )
                 await db.commit()
                 return True
             except Exception:
@@ -380,15 +463,20 @@ class Database:
                 cur = await db.execute(
                     "SELECT c.owner_id,c.status,c.paid_members,c.target_members,c.funded_remaining, "
                     "(SELECT COUNT(*) FROM campaign_claims cc WHERE cc.campaign_id=c.campaign_id AND cc.status='pending') AS pending_count "
-                    "FROM campaigns c WHERE c.campaign_id=?", (campaign_id,)
+                    "FROM campaigns c WHERE c.campaign_id=?",
+                    (campaign_id,),
                 )
                 campaign = await cur.fetchone()
-                if (not campaign or campaign["status"] != "active"
+                if (
+                    not campaign
+                    or campaign["status"] != "active"
                     or int(campaign["owner_id"]) == user_id
                     or int(campaign["paid_members"]) + int(campaign["pending_count"]) >= int(campaign["target_members"])
-                    or int(campaign["funded_remaining"]) <= 0):
+                    or int(campaign["funded_remaining"]) <= 0
+                ):
                     await db.rollback()
                     return False
+
                 await db.execute(
                     "INSERT INTO campaign_claims(campaign_id,user_id,status,claimed_at) VALUES(?,?,'pending',?)",
                     (campaign_id, user_id, utc_now()),
@@ -418,21 +506,38 @@ class Database:
             try:
                 cur = await db.execute("SELECT status FROM campaign_claims WHERE claim_id=?", (claim_id,))
                 claim = await cur.fetchone()
-                cur = await db.execute("SELECT funded_remaining,paid_members,target_members,status FROM campaigns WHERE campaign_id=?", (campaign_id,))
+                cur = await db.execute(
+                    "SELECT funded_remaining,paid_members,target_members,status FROM campaigns WHERE campaign_id=?",
+                    (campaign_id,),
+                )
                 campaign = await cur.fetchone()
-                if not claim or claim[0] != "pending" or not campaign or campaign["status"] != "active" or int(campaign["funded_remaining"]) < reward:
+                if (
+                    not claim
+                    or claim[0] != "pending"
+                    or not campaign
+                    or campaign["status"] != "active"
+                    or int(campaign["funded_remaining"]) < reward
+                ):
                     await db.rollback()
                     return False
+
+                now = utc_now()
                 await db.execute("UPDATE users SET balance=balance+? WHERE user_id=?", (reward, user_id))
                 await db.execute(
                     "INSERT INTO transactions(user_id,amount,kind,ref_id,note,created_at) VALUES(?,?,?,?,?,?)",
-                    (user_id, reward, "campaign_reward", str(campaign_id), f"مكافأة الحملة #{campaign_id}", utc_now()),
+                    (user_id, reward, "campaign_reward", str(campaign_id), f"مكافأة الحملة #{campaign_id}", now),
                 )
                 paid = int(campaign["paid_members"]) + 1
                 remaining = int(campaign["funded_remaining"]) - reward
                 status = "completed" if paid >= int(campaign["target_members"]) else "active"
-                await db.execute("UPDATE campaign_claims SET status='paid',verified_at=?,last_checked_at=? WHERE claim_id=?", (utc_now(), utc_now(), claim_id))
-                await db.execute("UPDATE campaigns SET paid_members=?,funded_remaining=?,status=?,updated_at=? WHERE campaign_id=?", (paid, remaining, status, utc_now(), campaign_id))
+                await db.execute(
+                    "UPDATE campaign_claims SET status='paid',verified_at=?,last_checked_at=? WHERE claim_id=?",
+                    (now, now, claim_id),
+                )
+                await db.execute(
+                    "UPDATE campaigns SET paid_members=?,funded_remaining=?,status=?,updated_at=? WHERE campaign_id=?",
+                    (paid, remaining, status, now, campaign_id),
+                )
                 await db.commit()
                 return True
             except Exception:
@@ -441,7 +546,10 @@ class Database:
 
     async def reject_claim(self, claim_id: int) -> None:
         async with self.lock:
-            await self._db().execute("UPDATE campaign_claims SET status='rejected',last_checked_at=? WHERE claim_id=? AND status='pending'", (utc_now(), claim_id))
+            await self._db().execute(
+                "UPDATE campaign_claims SET status='rejected',last_checked_at=? WHERE claim_id=? AND status='pending'",
+                (utc_now(), claim_id),
+            )
             await self._db().commit()
 
     async def get_required_chats(self) -> list[dict[str, Any]]:
@@ -451,7 +559,8 @@ class Database:
     async def add_required_chat(self, chat_id: str, title: str, invite_url: str) -> None:
         async with self.lock:
             await self._db().execute(
-                "INSERT INTO required_chats(chat_id,title,invite_url,active) VALUES(?,?,?,1) ON CONFLICT(chat_id) DO UPDATE SET title=excluded.title,invite_url=excluded.invite_url,active=1",
+                "INSERT INTO required_chats(chat_id,title,invite_url,active) VALUES(?,?,?,1) "
+                "ON CONFLICT(chat_id) DO UPDATE SET title=excluded.title,invite_url=excluded.invite_url,active=1",
                 (chat_id, title, invite_url),
             )
             await self._db().commit()
@@ -462,69 +571,99 @@ class Database:
             await self._db().commit()
 
     async def get_transactions(self, user_id: int, limit: int = 10) -> list[dict[str, Any]]:
-        cur = await self._db().execute("SELECT * FROM transactions WHERE user_id=? ORDER BY tx_id DESC LIMIT ?", (user_id, limit))
+        cur = await self._db().execute(
+            "SELECT * FROM transactions WHERE user_id=? ORDER BY tx_id DESC LIMIT ?",
+            (user_id, limit),
+        )
         return [dict(r) for r in await cur.fetchall()]
 
     async def admin_stats(self) -> dict[str, int]:
         db = self._db()
+
         async def scalar(query: str) -> int:
             cur = await db.execute(query)
             row = await cur.fetchone()
-            return int(row[0] or 0)
+            return int(row[0] or 0) if row else 0
+
         return {
             "users": await scalar("SELECT COUNT(*) FROM users"),
-            "points": await scalar("SELECT COALESCE(SUM(balance),0) FROM users") + await scalar("SELECT COALESCE(SUM(funded_remaining),0) FROM campaigns"),
+            "points": (
+                await scalar("SELECT COALESCE(SUM(balance),0) FROM users")
+                + await scalar("SELECT COALESCE(SUM(funded_remaining),0) FROM campaigns WHERE status NOT IN ('cancelled','completed')")
+            ),
             "active": await scalar("SELECT COUNT(*) FROM campaigns WHERE status='active'"),
             "pending": await scalar("SELECT COUNT(*) FROM campaigns WHERE status='pending_review'"),
             "completed": await scalar("SELECT COUNT(*) FROM campaigns WHERE status='completed'"),
-            "banned": await scalar("SELECT COUNT(*) FROM banned_users"),
+            "banned": await scalar(
+                "SELECT COUNT(*) FROM users u LEFT JOIN banned_users b ON b.user_id=u.user_id "
+                "WHERE u.is_banned=1 OR b.user_id IS NOT NULL"
+            ),
         }
-
 
     async def set_broadcast_enabled(self, user_id: int, enabled: bool) -> None:
         async with self.lock:
-            await self._db().execute("UPDATE users SET broadcast_enabled=? WHERE user_id=?", (1 if enabled else 0, user_id))
+            await self._db().execute(
+                "UPDATE users SET broadcast_enabled=? WHERE user_id=?",
+                (1 if enabled else 0, user_id),
+            )
             await self._db().commit()
 
     async def list_broadcast_users(self) -> list[int]:
-        cur = await self._db().execute("SELECT user_id FROM users WHERE broadcast_enabled=1 AND is_banned=0")
+        cur = await self._db().execute(
+            "SELECT u.user_id FROM users u LEFT JOIN banned_users b ON b.user_id=u.user_id "
+            "WHERE u.broadcast_enabled=1 AND u.is_banned=0 AND b.user_id IS NULL"
+        )
         return [int(r[0]) for r in await cur.fetchall()]
 
     async def ban_user(self, user_id: int, reason: str = "") -> bool:
         async with self.lock:
             db = self._db()
-            cur = await db.execute("SELECT user_id FROM users WHERE user_id=?", (user_id,))
-            if not await cur.fetchone():
-                return False
-            await db.execute("UPDATE users SET is_banned=1 WHERE user_id=?", (user_id,))
-            await db.execute("INSERT OR REPLACE INTO banned_users(user_id,reason,banned_at) VALUES(?,?,?)", (user_id, reason, utc_now()))
-            await db.commit()
-            return True
+            await db.execute("BEGIN IMMEDIATE")
+            try:
+                cur = await db.execute("SELECT user_id FROM users WHERE user_id=?", (user_id,))
+                if not await cur.fetchone():
+                    await db.rollback()
+                    return False
+                now = utc_now()
+                await db.execute("UPDATE users SET is_banned=1 WHERE user_id=?", (user_id,))
+                await db.execute(
+                    "INSERT OR REPLACE INTO banned_users(user_id,reason,banned_at) VALUES(?,?,?)",
+                    (user_id, reason, now),
+                )
+                await db.commit()
+                return True
+            except Exception:
+                await db.rollback()
+                raise
 
     async def unban_user(self, user_id: int) -> bool:
         async with self.lock:
             db = self._db()
-            cur = await db.execute("SELECT user_id FROM users WHERE user_id=?", (user_id,))
-            if not await cur.fetchone():
-                return False
-            await db.execute("UPDATE users SET is_banned=0 WHERE user_id=?", (user_id,))
-            await db.execute("DELETE FROM banned_users WHERE user_id=?", (user_id,))
-            await db.commit()
-            return True
+            await db.execute("BEGIN IMMEDIATE")
+            try:
+                cur = await db.execute("SELECT user_id FROM users WHERE user_id=?", (user_id,))
+                if not await cur.fetchone():
+                    await db.rollback()
+                    return False
+                await db.execute("UPDATE users SET is_banned=0 WHERE user_id=?", (user_id,))
+                await db.execute("DELETE FROM banned_users WHERE user_id=?", (user_id,))
+                await db.commit()
+                return True
+            except Exception:
+                await db.rollback()
+                raise
 
     async def user_summary(self, user_id: int) -> dict[str, Any] | None:
         cur = await self._db().execute(
             "SELECT u.*, (SELECT COUNT(*) FROM referrals r WHERE r.inviter_id=u.user_id) AS referrals "
-            "FROM users u WHERE user_id=?", (user_id,)
+            "FROM users u WHERE user_id=?",
+            (user_id,),
         )
         row = await cur.fetchone()
         return dict(row) if row else None
 
     async def create_backup(self, backup_dir: Path) -> Path:
         """Create a consistent SQLite online backup without blocking the event loop."""
-        import sqlite3
-        from datetime import datetime
-
         backup_dir.mkdir(parents=True, exist_ok=True)
         target = backup_dir / f"bot_{datetime.now().strftime('%Y%m%d_%H%M%S')}.db"
         source_path = self.path
@@ -545,5 +684,8 @@ class Database:
 
     async def add_admin_log(self, admin_id: int, action: str, details: str = "") -> None:
         async with self.lock:
-            await self._db().execute("INSERT INTO admin_logs(admin_id,action,details,created_at) VALUES(?,?,?,?)", (admin_id, action, details, utc_now()))
+            await self._db().execute(
+                "INSERT INTO admin_logs(admin_id,action,details,created_at) VALUES(?,?,?,?)",
+                (admin_id, action, details, utc_now()),
+            )
             await self._db().commit()
