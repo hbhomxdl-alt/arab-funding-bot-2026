@@ -12,7 +12,8 @@ from database import Database
 
 logger = logging.getLogger(__name__)
 
-_DEFAULT_BROADCAST_DELAY = 0.05
+_DEFAULT_BROADCAST_DELAY = 0.08
+_MAX_BROADCAST_DELAY = 10.0
 _PROGRESS_INTERVAL = 50
 
 
@@ -28,7 +29,9 @@ def _get_broadcast_delay(context: ContextTypes.DEFAULT_TYPE) -> float:
     raw_delay = context.application.bot_data.get("broadcast_delay", _DEFAULT_BROADCAST_DELAY)
     try:
         delay = float(raw_delay)
-        return max(0.0, min(delay, 10.0))
+        if delay != delay:
+            return _DEFAULT_BROADCAST_DELAY
+        return max(0.0, min(delay, _MAX_BROADCAST_DELAY))
     except (TypeError, ValueError):
         return _DEFAULT_BROADCAST_DELAY
 
