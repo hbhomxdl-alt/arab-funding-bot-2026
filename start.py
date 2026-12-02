@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 
 from telegram import Update
-from telegram.ext import ContextTypes, CommandHandler
+from telegram.ext import ContextTypes
 
 from database import Database
 from keyboards import main_menu
@@ -11,42 +11,75 @@ from services.membership import build_membership_keyboard, check_user_membership
 
 logger = logging.getLogger(__name__)
 
+_FLOW_STATE_KEYS = (
+    "flow",
+    "flow_data",
+    "admin_action",
+    "target_user_id",
+    "setting_key",
+)
+
+
+def _get_admin_id(context: ContextTypes.DEFAULT_TYPE) -> int | None:
+    admin_id = context.application.bot_data.get("admin_id")
+    try:
+        return int(admin_id) if admin_id is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _parse_referrer(args: list[str] | None) -> int | None:
+    if not args:
+        return None
+    argument = args[0].strip()
+    if not argument.startswith("ref_"):
+        return None
+    try:
+        referrer_id = int(argument[4:])
+        return referrer_id if referrer_id > 0 else None
+    except ValueError:
+        return None
+
+
+def _clear_user_flows(context: ContextTypes.DEFAULT_TYPE) -> None:
+    for key in _FLOW_STATE_KEYS:
+        context.user_data.pop(key, None)
+
 
 async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not update.effective_user or not update.effective_message:
         return
+
     db: Database = context.application.bot_data["db"]
     user = update.effective_user
-    referrer = None
-    if context.args:
-        argument = context.args[0]
-        if argument.startswith("ref_"):
-            try:
-                referrer = int(argument[4:])
-            except ValueError:
-                referrer = None
+    msg = update.effective_message
+    admin_id = _get_admin_id(context)
+    is_admin = admin_id is not None and user.id == admin_id
+
+    referrer = _parse_referrer(context.args)
     await db.ensure_user(user.id, user.username, user.first_name, referrer)
 
     if await db.is_banned(user.id):
-        await update.effective_message.reply_text("🚫 حسابك موقوف عن استخدام البوت. تواصل مع الإدارة عند الحاجة.")
-        return
-    maintenance = await db.get_setting("maintenance", "0") == "1"
-    if maintenance and user.id != context.application.bot_data["admin_id"]:
-        await update.effective_message.reply_text("🛠 البوت في وضع الصيانة حاليًا. حاول لاحقًا.")
+        _clear_user_flows(context)
+        await msg.reply_text("🚫 حسابك موقوف عن استخدام البوت. تواصل مع الإدارة عند الحاجة.")
         return
 
-    if user.id != context.application.bot_data["admin_id"]:
+    maintenance = (await db.get_setting("maintenance", "0")) == "1"
+    if maintenance and not is_admin:
+        await msg.reply_text("🛠 البوت في وضع الصيانة حاليًا. حاول لاحقًا.")
+        return
+
+    if not is_admin:
         ok, _, api_error = await check_user_memberships(user.id, context, db)
         if not ok:
             message = "🔒 للوصول إلى البوت، اشترك في القنوات والمجموعات التالية ثم اضغط زر التحقق."
             if api_error:
                 message += "\n\nتعذر التحقق من عضوية واحدة على الأقل؛ يرجى إبلاغ الإدارة بالتأكد من صلاحيات البوت."
-            await update.effective_message.reply_text(message, reply_markup=await build_membership_keyboard(db))
+            await msg.reply_text(message, reply_markup=await build_membership_keyboard(db))
             return
 
     await db.activate_referral(user.id)
-    is_admin = user.id == context.application.bot_data["admin_id"]
-    await update.effective_message.reply_text(
+    await msg.reply_text(
         f"أهلًا {user.first_name or 'بك'} 👋\n\nمرحبًا بك في بوت التمويل وتبادل النقاط.\nاختر الخدمة من القائمة:",
         reply_markup=main_menu(is_admin),
     )
@@ -55,6 +88,7 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
 async def stop_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not update.effective_user or not update.effective_message:
         return
+
     db: Database = context.application.bot_data["db"]
     await db.set_broadcast_enabled(update.effective_user.id, False)
     await update.effective_message.reply_text("تم إيقاف رسائل الإذاعة الاختيارية. اكتب /start لإعادة تفعيلها.")
@@ -63,7 +97,6 @@ async def stop_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
 async def cancel_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not update.effective_user or not update.effective_message:
         return
-    context.user_data.pop("flow", None)
-    context.user_data.pop("flow_data", None)
-    context.user_data.pop("admin_action", None)
+
+    _clear_user_flows(context)
     await update.effective_message.reply_text("تم إلغاء العملية الحالية.")
