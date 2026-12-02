@@ -45,6 +45,10 @@ _CAMPAIGN_ACTION_TO_STATUS = {
     "cancel": "cancelled",
 }
 
+_MAX_USER_ID = 10_000_000_000
+_MAX_ADMIN_POINTS = 1_000_000
+_MAX_SETTING_VALUE = 10_000
+
 
 def _get_admin_id(context: ContextTypes.DEFAULT_TYPE) -> int | None:
     admin_id = context.application.bot_data.get("admin_id")
@@ -57,6 +61,13 @@ def _get_admin_id(context: ContextTypes.DEFAULT_TYPE) -> int | None:
 def _clear_admin_flow(context: ContextTypes.DEFAULT_TYPE) -> None:
     for key in ("flow", "admin_action", "target_user_id", "setting_key"):
         context.user_data.pop(key, None)
+
+
+def _parse_setting_value(raw: str) -> int | None:
+    cleaned = raw.strip()
+    if cleaned == "0":
+        return 0
+    return is_positive_int(cleaned, _MAX_SETTING_VALUE)
 
 
 async def _safe_answer_query(query, text: str | None = None, show_alert: bool = False) -> None:
@@ -91,7 +102,7 @@ async def _safe_edit_message(
 async def _is_admin(query, context: ContextTypes.DEFAULT_TYPE) -> bool:
     admin_id = _get_admin_id(context)
     user_id = query.from_user.id if query and query.from_user else None
-    if admin_id is None or user_id != admin_id:
+    if admin_id is None or user_id is None or user_id != admin_id:
         await _safe_answer_query(query, "هذه اللوحة مخصصة للمدير فقط.", show_alert=True)
         return False
     await _safe_answer_query(query)
@@ -143,9 +154,10 @@ async def _render_settings_view(query, db: Database) -> None:
 
 async def admin_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
-    if not await _is_admin(query, context):
+    if not await _is_admin(query, context) or not query or not query.from_user:
         return
 
+    actor_id = query.from_user.id
     db: Database = context.application.bot_data["db"]
     data = query.data or ""
 
@@ -260,7 +272,7 @@ async def admin_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             return
 
         changed = await db.update_campaign_status(campaign_id, new_status)
-        await db.add_admin_log(query.from_user.id, f"campaign_{action}", f"campaign_id={campaign_id}")
+        await db.add_admin_log(actor_id, f"campaign_{action}", f"campaign_id={campaign_id}")
         message = "تم تحديث الحملة." if changed else "تعذر تحديث الحملة."
         markup = InlineKeyboardMarkup([
             [InlineKeyboardButton("عرض الحملة", callback_data=f"admin:campaign:view:{campaign_id}")],
@@ -329,7 +341,7 @@ async def admin_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         current = await db.get_setting("maintenance", "0")
         new_value = "0" if current == "1" else "1"
         await db.set_setting("maintenance", new_value)
-        await db.add_admin_log(query.from_user.id, "maintenance_toggle", new_value)
+        await db.add_admin_log(actor_id, "maintenance_toggle", new_value)
         await _render_settings_view(query, db)
         return
 
@@ -355,7 +367,7 @@ async def admin_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     if data.startswith("admin:required:remove:"):
         chat_id = data.split(":", 3)[3]
         await db.remove_required_chat(chat_id)
-        await db.add_admin_log(query.from_user.id, "required_chat_remove", chat_id)
+        await db.add_admin_log(actor_id, "required_chat_remove", chat_id)
         await _safe_edit_message(
             query,
             "تم تعطيل الاشتراك الإجباري لهذه الجهة.",
@@ -381,11 +393,8 @@ async def handle_admin_message(update: Update, context: ContextTypes.DEFAULT_TYP
     msg = update.effective_message
 
     if flow == "admin_user_id":
-        try:
-            target_id = int(text)
-            if target_id <= 0:
-                raise ValueError
-        except ValueError:
+        target_id = is_positive_int(text, _MAX_USER_ID)
+        if not target_id:
             await msg.reply_text("أرسل Telegram ID صحيحًا كرقم موجب.")
             return True
 
@@ -416,14 +425,14 @@ async def handle_admin_message(update: Update, context: ContextTypes.DEFAULT_TYP
                 _clear_admin_flow(context)
                 return True
             await db.ban_user(target_id, "بواسطة المدير")
-            await db.add_admin_log(update.effective_user.id, "user_ban", str(target_id))
+            await db.add_admin_log(admin_id, "user_ban", str(target_id))
             await msg.reply_text(f"تم حظر المستخدم {target_id}.")
             _clear_admin_flow(context)
             return True
 
         if action == "unban":
             await db.unban_user(target_id)
-            await db.add_admin_log(update.effective_user.id, "user_unban", str(target_id))
+            await db.add_admin_log(admin_id, "user_unban", str(target_id))
             await msg.reply_text(f"تم فك حظر المستخدم {target_id}.")
             _clear_admin_flow(context)
             return True
@@ -434,7 +443,7 @@ async def handle_admin_message(update: Update, context: ContextTypes.DEFAULT_TYP
         return True
 
     if flow == "admin_user_amount":
-        amount = is_positive_int(text, 1_000_000)
+        amount = is_positive_int(text, _MAX_ADMIN_POINTS)
         if not amount:
             await msg.reply_text("أرسل عددًا صحيحًا موجبًا حتى 1000000.")
             return True
@@ -453,10 +462,10 @@ async def handle_admin_message(update: Update, context: ContextTypes.DEFAULT_TYP
             target_id,
             signed,
             kind,
-            f"عملية بواسطة المدير {update.effective_user.id}",
+            f"عملية بواسطة المدير {admin_id}",
         )
         if ok:
-            await db.add_admin_log(update.effective_user.id, kind, f"user={target_id}, amount={signed}")
+            await db.add_admin_log(admin_id, kind, f"user={target_id}, amount={signed}")
             await msg.reply_text(f"تمت العملية. رصيد المستخدم الجديد: {balance} نقطة.")
             try:
                 action_text = "إضافة" if signed > 0 else "خصم"
@@ -473,11 +482,8 @@ async def handle_admin_message(update: Update, context: ContextTypes.DEFAULT_TYP
         return True
 
     if flow == "admin_setting_value":
-        try:
-            value = int(text)
-            if value < 0 or value > 10000:
-                raise ValueError
-        except ValueError:
+        value = _parse_setting_value(text)
+        if value is None:
             await msg.reply_text("القيمة يجب أن تكون عددًا صحيحًا من 0 إلى 10000.")
             return True
 
@@ -487,7 +493,7 @@ async def handle_admin_message(update: Update, context: ContextTypes.DEFAULT_TYP
             return True
 
         await db.set_setting(key, str(value))
-        await db.add_admin_log(update.effective_user.id, "setting_update", f"{key}={value}")
+        await db.add_admin_log(admin_id, "setting_update", f"{key}={value}")
         _clear_admin_flow(context)
         await msg.reply_text("تم تحديث الإعداد بنجاح.")
         return True
@@ -513,7 +519,7 @@ async def handle_admin_message(update: Update, context: ContextTypes.DEFAULT_TYP
 
         url = f"https://t.me/{chat.username}"
         await db.add_required_chat(str(chat.id), chat.title or text, url)
-        await db.add_admin_log(update.effective_user.id, "required_chat_add", str(chat.id))
+        await db.add_admin_log(admin_id, "required_chat_add", str(chat.id))
         _clear_admin_flow(context)
         await msg.reply_text(f"تمت إضافة {chat.title} إلى الاشتراك الإجباري.")
         return True
