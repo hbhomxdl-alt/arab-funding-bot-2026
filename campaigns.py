@@ -4,10 +4,9 @@ import logging
 import re
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
-from telegram.error import BadRequest
+from telegram.error import BadRequest, TelegramError
 from telegram.ext import ContextTypes
 
-from campaigns import bot_is_admin_in_chat, user_is_member
 from database import Database
 from membership import build_membership_keyboard, check_user_memberships
 from security import is_positive_int
@@ -16,6 +15,7 @@ logger = logging.getLogger(__name__)
 
 _CAMPAIGN_FLOWS = {"campaign_chat", "campaign_target", "campaign_reward"}
 _ALLOWED_CHAT_TYPES = ("channel", "group", "supergroup")
+_ACTIVE_MEMBER_STATUSES = {"member", "administrator", "creator"}
 _MAX_CAMPAIGN_BUDGET = 1_000_000
 
 
@@ -30,6 +30,25 @@ def _get_admin_id(context: ContextTypes.DEFAULT_TYPE) -> int | None:
 def _clear_campaign_flow(context: ContextTypes.DEFAULT_TYPE) -> None:
     context.user_data.pop("flow", None)
     context.user_data.pop("flow_data", None)
+
+
+async def bot_is_admin_in_chat(context: ContextTypes.DEFAULT_TYPE, chat_id: int | str) -> bool:
+    try:
+        me = await context.bot.get_me()
+        member = await context.bot.get_chat_member(chat_id=chat_id, user_id=me.id)
+        return getattr(member, "status", None) in ("administrator", "creator")
+    except TelegramError as exc:
+        logger.warning("Failed to check bot admin status in %s: %s", chat_id, exc)
+        return False
+
+
+async def user_is_member(context: ContextTypes.DEFAULT_TYPE, chat_id: int | str, user_id: int) -> bool | None:
+    try:
+        member = await context.bot.get_chat_member(chat_id=chat_id, user_id=user_id)
+        return getattr(member, "status", None) in _ACTIVE_MEMBER_STATUSES
+    except TelegramError as exc:
+        logger.warning("Failed to check user %s membership in %s: %s", user_id, chat_id, exc)
+        return None
 
 
 async def _safe_answer(query) -> None:
