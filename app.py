@@ -16,11 +16,11 @@ from telegram.ext import (
 
 from config import load_settings
 from database import Database
-from handlers.admin import admin_callback
-from handlers.campaigns import campaign_callback
-from handlers.router import message_router
-from handlers.start import cancel_command, start_command, stop_command
-from handlers.user import membership_callback, user_callback
+from admin import admin_callback
+from campaigns import campaign_callback
+from router import message_router
+from start import cancel_command, start_command, stop_command
+from user import membership_callback, user_callback
 from services.campaigns import process_due_claims
 from services.security import RateLimiter
 
