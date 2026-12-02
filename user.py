@@ -10,7 +10,7 @@ from telegram.ext import ContextTypes
 
 from database import Database
 from keyboards import main_menu
-from services.membership import build_membership_keyboard, check_user_memberships
+from membership import build_membership_keyboard, check_user_memberships
 
 logger = logging.getLogger(__name__)
 
