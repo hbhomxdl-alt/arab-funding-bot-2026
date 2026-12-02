@@ -15,6 +15,7 @@ from services.security import is_positive_int
 logger = logging.getLogger(__name__)
 
 _CAMPAIGN_FLOWS = {"campaign_chat", "campaign_target", "campaign_reward"}
+_ALLOWED_CHAT_TYPES = ("channel", "group", "supergroup")
 _MAX_CAMPAIGN_BUDGET = 1_000_000
 
 
@@ -60,6 +61,34 @@ async def _safe_edit(
         logger.warning("Failed to edit campaign message: %s", exc)
 
 
+async def _check_access(
+    user_id: int,
+    admin_id: int | None,
+    db: Database,
+    context: ContextTypes.DEFAULT_TYPE,
+    *,
+    maintenance_for_memberships: bool = False,
+) -> tuple[bool, str | None, InlineKeyboardMarkup | None]:
+    if await db.is_banned(user_id):
+        return False, "🚫 حسابك موقوف عن استخدام البوت.", None
+
+    if admin_id is None or user_id != admin_id:
+        if (await db.get_setting("maintenance", "0")) == "1":
+            return False, "🛠 البوت في وضع الصيانة حاليًا.", None
+
+        ok, _, api_error = await check_user_memberships(user_id, context, db)
+        if not ok:
+            if maintenance_for_memberships:
+                msg = "يجب استكمال الاشتراك الإجباري قبل متابعة إنشاء الحملة."
+                if api_error:
+                    msg += " تعذر التحقق من إحدى الجهات؛ يرجى إبلاغ المدير."
+            else:
+                msg = "تعذر التحقق من الاشتراك؛ يرجى إبلاغ المدير." if api_error else "يجب استكمال الاشتراك أولًا."
+            return False, msg, await build_membership_keyboard(db)
+
+    return True, None, None
+
+
 async def campaign_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     await _safe_answer(query)
@@ -71,19 +100,10 @@ async def campaign_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     data = query.data or ""
     admin_id = _get_admin_id(context)
 
-    if await db.is_banned(user_id):
-        await _safe_edit(query, "🚫 حسابك موقوف عن استخدام البوت.")
+    allowed, denial_msg, denial_markup = await _check_access(user_id, admin_id, db, context)
+    if not allowed:
+        await _safe_edit(query, denial_msg or "تعذر متابعة الطلب.", reply_markup=denial_markup)
         return
-
-    if admin_id is None or user_id != admin_id:
-        if (await db.get_setting("maintenance", "0")) == "1":
-            await _safe_edit(query, "🛠 البوت في وضع الصيانة حاليًا.")
-            return
-        ok, _, api_error = await check_user_memberships(user_id, context, db)
-        if not ok:
-            message = "تعذر التحقق من الاشتراك؛ يرجى إبلاغ المدير." if api_error else "يجب استكمال الاشتراك أولًا."
-            await _safe_edit(query, message, reply_markup=await build_membership_keyboard(db))
-            return
 
     if data == "campaigns:list":
         campaigns = await db.list_campaigns("active", 15)
@@ -228,24 +248,13 @@ async def handle_campaign_creation_message(update: Update, context: ContextTypes
     db: Database = context.application.bot_data["db"]
     admin_id = _get_admin_id(context)
 
-    if await db.is_banned(uid):
+    allowed, denial_msg, denial_markup = await _check_access(
+        uid, admin_id, db, context, maintenance_for_memberships=True
+    )
+    if not allowed:
         _clear_campaign_flow(context)
-        await msg.reply_text("حسابك موقوف عن استخدام البوت.")
+        await msg.reply_text(denial_msg or "تعذر متابعة إنشاء الحملة.", reply_markup=denial_markup)
         return True
-
-    if admin_id is None or uid != admin_id:
-        if (await db.get_setting("maintenance", "0")) == "1":
-            _clear_campaign_flow(context)
-            await msg.reply_text("البوت في وضع الصيانة حاليًا.")
-            return True
-        ok, _, api_error = await check_user_memberships(uid, context, db)
-        if not ok:
-            _clear_campaign_flow(context)
-            reply = "يجب استكمال الاشتراك الإجباري قبل متابعة إنشاء الحملة."
-            if api_error:
-                reply += " تعذر التحقق من إحدى الجهات؛ يرجى إبلاغ المدير."
-            await msg.reply_text(reply, reply_markup=await build_membership_keyboard(db))
-            return True
 
     text = msg.text.strip()
 
@@ -260,7 +269,7 @@ async def handle_campaign_creation_message(update: Update, context: ContextTypes
             await msg.reply_text("لم أتمكن من العثور على القناة/المجموعة. تأكد من المعرف وأنها عامة.")
             return True
 
-        if chat.type not in ("channel", "group", "supergroup"):
+        if chat.type not in _ALLOWED_CHAT_TYPES:
             await msg.reply_text("هذا المعرف ليس قناة أو مجموعة.")
             return True
 
