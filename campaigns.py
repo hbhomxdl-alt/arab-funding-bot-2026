@@ -7,10 +7,10 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.error import BadRequest
 from telegram.ext import ContextTypes
 
+from campaigns import bot_is_admin_in_chat, user_is_member
 from database import Database
-from services.campaigns import bot_is_admin_in_chat, user_is_member
-from services.membership import build_membership_keyboard, check_user_memberships
-from services.security import is_positive_int
+from membership import build_membership_keyboard, check_user_memberships
+from security import is_positive_int
 
 logger = logging.getLogger(__name__)
 
