@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import datetime, timezone
+import json
 from pathlib import Path
 import secrets
 import sqlite3
@@ -84,6 +85,7 @@ class Database:
                 chat_id TEXT NOT NULL,
                 chat_title TEXT NOT NULL,
                 public_link TEXT NOT NULL,
+                campaign_mode TEXT NOT NULL DEFAULT 'slow',
                 target_members INTEGER NOT NULL CHECK(target_members > 0),
                 reward_per_member INTEGER NOT NULL CHECK(reward_per_member > 0),
                 funded_remaining INTEGER NOT NULL CHECK(funded_remaining >= 0),
@@ -178,19 +180,106 @@ class Database:
             """
         )
         await self._ensure_column("users", "join_debt", "join_debt INTEGER NOT NULL DEFAULT 0 CHECK(join_debt >= 0)")
+        await self._ensure_column("campaigns", "campaign_mode", "campaign_mode TEXT NOT NULL DEFAULT 'slow'")
         await self._ensure_column("campaign_claims", "clawed_back_at", "clawed_back_at TEXT")
         await self._ensure_column("campaign_claims", "clawed_back_points", "clawed_back_points INTEGER NOT NULL DEFAULT 0")
+
+        default_ranks = {
+            "1": {"points": 500, "invites": 25},
+            "2": {"points": 300, "invites": 15},
+            "3": {"points": 200, "invites": 10},
+            "4": {"points": 100, "invites": 5},
+            "5": {"points": 50, "invites": 3},
+        }
+        default_labels = {
+            "earn": "💎 تجميع النقاط",
+            "create_campaign": "🚀 تمويل قناتك أو مجموعتك",
+            "transfer": "💸 تحويل النقاط",
+            "account": "👤 معلومات حسابك",
+            "invite": "🤝 ادعُ صديقاً",
+            "top": "🏆 أفضل المشتركين",
+            "shop": "🛒 الشحن والإعلانات",
+            "daily": "🎁 الهدية اليومية",
+            "my_campaigns": "📋 تمويلاتي",
+        }
 
         defaults = {
             "daily_reward": "5",
             "referral_inviter_reward": "10",
             "referral_new_user_reward": "5",
             "default_campaign_reward": "20",
+            "forced_join_reward": "30",
+            "slow_join_reward": "20",
+            "transfer_min": "10",
+            "transfer_max": "50000",
+            "transfer_fee": "5",
+            "rank_config": json.dumps(default_ranks, ensure_ascii=False),
+            "button_labels": json.dumps(default_labels, ensure_ascii=False),
             "maintenance": "0",
         }
         for key, value in defaults.items():
             await db.execute("INSERT OR IGNORE INTO settings(key, value) VALUES(?, ?)", (key, value))
         await db.commit()
+
+    async def get_button_labels(self) -> dict[str, str]:
+        defaults = {
+            "earn": "💎 تجميع النقاط",
+            "create_campaign": "🚀 تمويل قناتك أو مجموعتك",
+            "transfer": "💸 تحويل النقاط",
+            "account": "👤 معلومات حسابك",
+            "invite": "🤝 ادعُ صديقاً",
+            "top": "🏆 أفضل المشتركين",
+            "shop": "🛒 الشحن والإعلانات",
+            "daily": "🎁 الهدية اليومية",
+            "my_campaigns": "📋 تمويلاتي",
+        }
+        raw = await self.get_setting("button_labels", "")
+        if not raw:
+            return defaults
+        try:
+            parsed = json.loads(raw)
+            if isinstance(parsed, dict):
+                for k, v in parsed.items():
+                    if isinstance(k, str) and isinstance(v, str) and v.strip():
+                        defaults[k] = v.strip()
+        except Exception:
+            pass
+        return defaults
+
+    async def set_button_label(self, button_key: str, new_label: str) -> None:
+        labels = await self.get_button_labels()
+        labels[button_key] = new_label.strip()
+        await self.set_setting("button_labels", json.dumps(labels, ensure_ascii=False))
+
+    async def get_rank_config(self) -> dict[str, dict[str, int]]:
+        defaults = {
+            "1": {"points": 500, "invites": 25},
+            "2": {"points": 300, "invites": 15},
+            "3": {"points": 200, "invites": 10},
+            "4": {"points": 100, "invites": 5},
+            "5": {"points": 50, "invites": 3},
+        }
+        raw = await self.get_setting("rank_config", "")
+        if not raw:
+            return defaults
+        try:
+            parsed = json.loads(raw)
+            if isinstance(parsed, dict):
+                for pos in ("1", "2", "3", "4", "5"):
+                    item = parsed.get(pos)
+                    if isinstance(item, dict):
+                        defaults[pos]["points"] = max(0, int(item.get("points", defaults[pos]["points"])))
+                        defaults[pos]["invites"] = max(0, int(item.get("invites", defaults[pos]["invites"])))
+        except Exception:
+            pass
+        return defaults
+
+    async def set_rank_value(self, pos: str, field: str, value: int) -> None:
+        if pos not in ("1", "2", "3", "4", "5") or field not in ("points", "invites"):
+            return
+        cfg = await self.get_rank_config()
+        cfg[pos][field] = max(0, int(value))
+        await self.set_setting("rank_config", json.dumps(cfg, ensure_ascii=False))
 
     async def seed_required_chats(self, chats: list[tuple[str, str]]) -> None:
         async with self.lock:
@@ -240,6 +329,14 @@ class Database:
         row = await cur.fetchone()
         return dict(row) if row else None
 
+    async def get_user_by_username(self, username: str) -> dict[str, Any] | None:
+        cleaned = (username or "").strip().lstrip("@").lower()
+        if not cleaned:
+            return None
+        cur = await self._db().execute("SELECT * FROM users WHERE LOWER(username)=?", (cleaned,))
+        row = await cur.fetchone()
+        return dict(row) if row else None
+
     async def is_banned(self, user_id: int) -> bool:
         cur = await self._db().execute(
             "SELECT 1 FROM users u "
@@ -273,7 +370,6 @@ class Database:
         ref_id: str | None,
         now: str,
     ) -> int:
-        """Credit positive points while automatically deducting any join_debt first."""
         cur = await db.execute("SELECT balance, join_debt FROM users WHERE user_id=?", (user_id,))
         row = await cur.fetchone()
         if not row:
@@ -318,7 +414,6 @@ class Database:
         note: str,
         ref_id: str | None = None,
     ) -> tuple[bool, int]:
-        """Atomic wallet change; positive amounts auto-settle join_debt first."""
         if amount == 0:
             user = await self.get_user(user_id)
             return (user is not None, int(user["balance"]) if user else 0)
@@ -351,6 +446,54 @@ class Database:
                 )
                 await db.commit()
                 return True, new_balance
+            except Exception:
+                await db.rollback()
+                raise
+
+    async def transfer_points(self, sender_id: int, receiver_id: int, amount: int, fee: int) -> tuple[bool, str, int]:
+        if sender_id == receiver_id:
+            return False, "لا يمكنك التحويل لنفس حسابك.", 0
+        if amount <= 0 or fee < 0:
+            return False, "قيمة التحويل غير صحيحة.", 0
+        total_deduct = amount + fee
+
+        async with self.lock:
+            db = self._db()
+            await db.execute("BEGIN IMMEDIATE")
+            try:
+                scur = await db.execute("SELECT balance FROM users WHERE user_id=?", (sender_id,))
+                srow = await scur.fetchone()
+                if not srow:
+                    await db.rollback()
+                    return False, "حساب المرسل غير موجود.", 0
+
+                s_bal = int(srow[0])
+                if s_bal < total_deduct:
+                    await db.rollback()
+                    return False, f"رصيدك غير كافٍ. المطلوب {total_deduct} نقطة (شامل العمولة {fee}).", s_bal
+
+                rcur = await db.execute("SELECT user_id FROM users WHERE user_id=?", (receiver_id,))
+                if not await rcur.fetchone():
+                    await db.rollback()
+                    return False, "المستلم غير مسجل في البوت.", s_bal
+
+                now = utc_now()
+                new_sender_bal = s_bal - total_deduct
+                await db.execute("UPDATE users SET balance=? WHERE user_id=?", (new_sender_bal, sender_id))
+                await db.execute(
+                    "INSERT INTO transactions(user_id,amount,kind,ref_id,note,created_at) VALUES(?,?,?,?,?,?)",
+                    (sender_id, -amount, "transfer_out", str(receiver_id), f"تحويل نقاط إلى {receiver_id}", now),
+                )
+                if fee > 0:
+                    await db.execute(
+                        "INSERT INTO transactions(user_id,amount,kind,ref_id,note,created_at) VALUES(?,?,?,?,?,?)",
+                        (sender_id, -fee, "transfer_fee", str(receiver_id), f"عمولة تحويل إلى {receiver_id}", now),
+                    )
+                await self._credit_with_join_debt_tx(
+                    db, receiver_id, amount, "transfer_in", f"تحويل نقاط من {sender_id}", str(sender_id), now
+                )
+                await db.commit()
+                return True, "تم التحويل بنجاح.", new_sender_bal
             except Exception:
                 await db.rollback()
                 raise
@@ -457,7 +600,6 @@ class Database:
                 raise
 
     async def claim_gift_code(self, code: str, user_id: int) -> tuple[str, int, int]:
-        """Returns (status, claimed_points, current_balance)."""
         normalized = (code or "").strip()
         async with self.lock:
             db = self._db()
@@ -519,8 +661,10 @@ class Database:
         public_link: str,
         target: int,
         reward: int,
+        campaign_mode: str = "slow",
     ) -> tuple[bool, int, int]:
         budget = target * reward
+        mode_val = "forced" if campaign_mode == "forced" else "slow"
         async with self.lock:
             db = self._db()
             await db.execute("BEGIN IMMEDIATE")
@@ -535,9 +679,9 @@ class Database:
                 new_balance = int(row[0]) - budget
                 await db.execute("UPDATE users SET balance=? WHERE user_id=?", (new_balance, owner_id))
                 cur = await db.execute(
-                    "INSERT INTO campaigns(owner_id,chat_id,chat_title,public_link,target_members,reward_per_member,funded_remaining,created_at,updated_at) "
-                    "VALUES(?,?,?,?,?,?,?,?,?)",
-                    (owner_id, chat_id, chat_title, public_link, target, reward, budget, now, now),
+                    "INSERT INTO campaigns(owner_id,chat_id,chat_title,public_link,campaign_mode,target_members,reward_per_member,funded_remaining,created_at,updated_at) "
+                    "VALUES(?,?,?,?,?,?,?,?,?,?)",
+                    (owner_id, chat_id, chat_title, public_link, mode_val, target, reward, budget, now, now),
                 )
                 campaign_id = int(cur.lastrowid)
                 await db.execute(
@@ -566,6 +710,51 @@ class Database:
                 "SELECT * FROM campaigns ORDER BY campaign_id DESC LIMIT ?",
                 (limit,),
             )
+        return [dict(r) for r in await cur.fetchall()]
+
+    async def list_user_campaigns(self, owner_id: int, limit: int = 12) -> list[dict[str, Any]]:
+        cur = await self._db().execute(
+            "SELECT * FROM campaigns WHERE owner_id=? ORDER BY campaign_id DESC LIMIT ?",
+            (owner_id, limit),
+        )
+        return [dict(r) for r in await cur.fetchall()]
+
+    async def list_available_campaigns_for_user(
+        self,
+        user_id: int,
+        mode: str = "slow",
+        limit: int = 25,
+    ) -> list[dict[str, Any]]:
+        cur = await self._db().execute(
+            """
+            SELECT c.* FROM campaigns c
+            WHERE c.status = 'active'
+              AND c.owner_id != ?
+              AND c.paid_members < c.target_members
+              AND c.funded_remaining >= c.reward_per_member
+              AND (? = 'all' OR COALESCE(c.campaign_mode, 'slow') = ?)
+              AND NOT EXISTS (
+                  SELECT 1 FROM campaign_claims cc
+                  WHERE cc.campaign_id = c.campaign_id AND cc.user_id = ?
+              )
+            ORDER BY c.campaign_id DESC LIMIT ?
+            """,
+            (user_id, mode, mode, user_id, limit),
+        )
+        return [dict(r) for r in await cur.fetchall()]
+
+    async def list_active_forced_campaigns(self, limit: int = 20) -> list[dict[str, Any]]:
+        cur = await self._db().execute(
+            """
+            SELECT * FROM campaigns
+            WHERE status = 'active'
+              AND campaign_mode = 'forced'
+              AND paid_members < target_members
+              AND funded_remaining >= reward_per_member
+            ORDER BY campaign_id DESC LIMIT ?
+            """,
+            (limit,),
+        )
         return [dict(r) for r in await cur.fetchall()]
 
     async def update_campaign_status(self, campaign_id: int, status: str) -> bool:
@@ -677,7 +866,6 @@ class Database:
         return [dict(r) for r in await cur.fetchall()]
 
     async def clawback_join_reward(self, claim_id: int, campaign_id: int, user_id: int, amount: int) -> int:
-        """Deduct only the joined reward amount; record unpaid remainder in join_debt."""
         if amount <= 0:
             return 0
         async with self.lock:
@@ -796,6 +984,20 @@ class Database:
                 (utc_now(), claim_id),
             )
             await self._db().commit()
+
+    async def top_participants(self, limit: int = 5) -> list[dict[str, Any]]:
+        cur = await self._db().execute(
+            """
+            SELECT u.user_id, u.first_name, u.username, u.balance,
+                   (SELECT COUNT(*) FROM referrals r WHERE r.inviter_id = u.user_id) AS invites_count,
+                   (SELECT COUNT(*) FROM campaign_claims cc WHERE cc.user_id = u.user_id AND cc.status = 'paid') AS joins_count
+            FROM users u
+            ORDER BY invites_count DESC, joins_count DESC, u.balance DESC
+            LIMIT ?
+            """,
+            (limit,),
+        )
+        return [dict(r) for r in await cur.fetchall()]
 
     async def get_required_chats(self) -> list[dict[str, Any]]:
         cur = await self._db().execute("SELECT * FROM required_chats WHERE active=1 ORDER BY title")
