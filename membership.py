@@ -51,9 +51,9 @@ async def build_membership_keyboard(db: Database) -> InlineKeyboardMarkup:
         title = _format_chat_title(chat)
         invite_url = _normalize_invite_url(chat.get("invite_url"), chat.get("chat_id"))
         if invite_url:
-            rows.append([InlineKeyboardButton(f"انضم إلى {title}", url=invite_url)])
+            rows.append([InlineKeyboardButton(f"📢 {title}", url=invite_url)])
 
-    rows.append([InlineKeyboardButton("تحققت من الاشتراك ✅", callback_data="membership:check")])
+    rows.append([InlineKeyboardButton("تحقق من الاشتراك ✅", callback_data="membership:check")])
     return InlineKeyboardMarkup(rows)
 
 
