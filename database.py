@@ -822,6 +822,72 @@ class Database:
         )
         return [dict(r) for r in await cur.fetchall()]
 
+    async def members_participation_report(self, limit: int = 8) -> dict[str, Any]:
+        db = self._db()
+
+        async def scalar(query: str, params: tuple[Any, ...] = ()) -> int:
+            cur = await db.execute(query, params)
+            row = await cur.fetchone()
+            return int(row[0] or 0) if row else 0
+
+        joined_count = await scalar("SELECT COUNT(*) FROM campaign_claims WHERE status IN ('paid', 'pending')")
+        left_count = await scalar("SELECT COUNT(*) FROM campaign_claims WHERE status IN ('clawed_back', 'rejected')")
+        not_joined_users_count = await scalar(
+            """
+            SELECT COUNT(*) FROM users u
+            WHERE NOT EXISTS (
+                SELECT 1 FROM campaign_claims cc
+                WHERE cc.user_id = u.user_id AND cc.status IN ('paid', 'pending', 'clawed_back')
+            )
+            """
+        )
+
+        cur_joined = await db.execute(
+            """
+            SELECT cc.user_id, u.first_name, u.username, c.chat_title, cc.status, c.reward_per_member
+            FROM campaign_claims cc
+            JOIN users u ON u.user_id = cc.user_id
+            JOIN campaigns c ON c.campaign_id = cc.campaign_id
+            WHERE cc.status IN ('paid', 'pending')
+            ORDER BY cc.claim_id DESC LIMIT ?
+            """,
+            (limit,),
+        )
+        cur_left = await db.execute(
+            """
+            SELECT cc.user_id, u.first_name, u.username, c.chat_title, cc.status,
+                   COALESCE(NULLIF(cc.clawed_back_points, 0), c.reward_per_member) AS points_val,
+                   u.join_debt
+            FROM campaign_claims cc
+            JOIN users u ON u.user_id = cc.user_id
+            JOIN campaigns c ON c.campaign_id = cc.campaign_id
+            WHERE cc.status IN ('clawed_back', 'rejected')
+            ORDER BY cc.claim_id DESC LIMIT ?
+            """,
+            (limit,),
+        )
+        cur_not_joined = await db.execute(
+            """
+            SELECT u.user_id, u.first_name, u.username
+            FROM users u
+            WHERE NOT EXISTS (
+                SELECT 1 FROM campaign_claims cc
+                WHERE cc.user_id = u.user_id AND cc.status IN ('paid', 'pending', 'clawed_back')
+            )
+            ORDER BY u.last_seen DESC LIMIT ?
+            """,
+            (limit,),
+        )
+
+        return {
+            "joined_count": joined_count,
+            "left_count": left_count,
+            "not_joined_count": not_joined_users_count,
+            "joined_items": [dict(r) for r in await cur_joined.fetchall()],
+            "left_items": [dict(r) for r in await cur_left.fetchall()],
+            "not_joined_items": [dict(r) for r in await cur_not_joined.fetchall()],
+        }
+
     async def admin_stats(self) -> dict[str, int]:
         db = self._db()
 
