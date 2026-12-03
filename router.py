@@ -9,6 +9,7 @@ from telegram.ext import ContextTypes
 from admin import handle_admin_message
 from broadcast import run_broadcast
 from campaigns import handle_campaign_creation_message
+from user import handle_user_flow_message
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +37,8 @@ async def message_router(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         if await handle_admin_message(update, context):
             return
         if await handle_campaign_creation_message(update, context):
+            return
+        if await handle_user_flow_message(update, context):
             return
     except Exception:
         user_id = update.effective_user.id if update and update.effective_user else None
