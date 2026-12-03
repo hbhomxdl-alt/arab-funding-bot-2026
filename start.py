@@ -28,17 +28,20 @@ def _get_admin_id(context: ContextTypes.DEFAULT_TYPE) -> int | None:
         return None
 
 
-def _parse_referrer(args: list[str] | None) -> int | None:
+def _parse_start_payload(args: list[str] | None) -> tuple[int | None, str | None]:
     if not args:
-        return None
+        return None, None
     argument = args[0].strip()
-    if not argument.startswith("ref_"):
-        return None
-    try:
-        referrer_id = int(argument[4:])
-        return referrer_id if referrer_id > 0 else None
-    except ValueError:
-        return None
+    if argument.startswith("ref_"):
+        try:
+            referrer_id = int(argument[4:])
+            return (referrer_id if referrer_id > 0 else None), None
+        except ValueError:
+            return None, None
+    if argument.startswith("gift_"):
+        code = argument[5:].strip()
+        return None, (code if code else None)
+    return None, None
 
 
 def _clear_user_flows(context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -78,7 +81,7 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     admin_id = _get_admin_id(context)
     is_admin = admin_id is not None and user.id == admin_id
 
-    referrer = _parse_referrer(context.args)
+    referrer, gift_code = _parse_start_payload(context.args)
     await db.ensure_user(user.id, user.username, user.first_name, referrer)
 
     if await db.is_banned(user.id):
@@ -101,10 +104,24 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
             return
 
     await db.activate_referral(user.id)
+
+    gift_notice = ""
+    if gift_code:
+        status, points, _ = await db.claim_gift_code(gift_code, user.id)
+        if status == "claimed":
+            gift_notice = f"🎁 **مبروك!** تم استلام هدية بقيمة `{points}` نقطة إلى رصيدك.\n\n"
+        elif status == "already_claimed":
+            gift_notice = "ℹ️ لقد استلمت هذه الهدية مسبقًا.\n\n"
+        elif status == "exhausted":
+            gift_notice = "⚠️ انتهى عدد المستفيدين المسموح لهذه الهدية.\n\n"
+        else:
+            gift_notice = "⚠️ رابط الهدية غير صحيح أو غير متاح.\n\n"
+
     balance_display = await _get_user_balance(db, user.id)
     display_name = user.first_name or "صديقي"
 
     welcome_text = (
+        f"{gift_notice}"
         f"أهلًا بك عزيزي {display_name} 👋\n\n"
         "🚀 **بوت تمويل الأمير** — لتمويل القنوات والمجموعات وتبادل النقاط.\n\n"
         "💡 **طرق جمع النقاط:**\n"
