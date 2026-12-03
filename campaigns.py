@@ -29,6 +29,13 @@ def _get_admin_id(context: ContextTypes.DEFAULT_TYPE) -> int | None:
         return None
 
 
+def _get_contact_username(context: ContextTypes.DEFAULT_TYPE) -> str:
+    raw = str(context.application.bot_data.get("contact_username") or "@Habib75h6rf55").strip()
+    if not raw:
+        return "@Habib75h6rf55"
+    return raw if raw.startswith("@") else f"@{raw}"
+
+
 def _clear_campaign_flow(context: ContextTypes.DEFAULT_TYPE) -> None:
     context.user_data.pop("flow", None)
     context.user_data.pop("flow_data", None)
@@ -64,7 +71,6 @@ async def _clawback_if_left_within_24h(
     user_id: int,
     claim: dict,
 ) -> int:
-    """If user left a paid campaign within 24h of payout, claw back only those joined points."""
     verified_raw = claim.get("verified_at")
     if not verified_raw:
         return 0
@@ -100,7 +106,6 @@ async def _clawback_if_left_within_24h(
 
 
 async def process_due_claims(context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Review pending claims after 24h and enforce 24h retention on recently paid claims."""
     db: Database | None = context.application.bot_data.get("db")
     if db is None:
         return
@@ -192,10 +197,114 @@ async def _check_access(
                 if api_error:
                     msg += " تعذر التحقق من إحدى الجهات؛ يرجى إبلاغ المدير."
             else:
-                msg = "تعذر التحقق من الاشتراك؛ يرجى إبلاغ المدير." if api_error else "يجب استكمال الاشتراك أولًا."
+                msg = "تعذر التحقق من الاشتراك؛ يرجى إبلاغ المدير." if api_error else "يجب الاشتراك في القناة والمجموعة الخاصة بالبوت أولًا."
             return False, msg, await build_membership_keyboard(db)
 
+        forced_list = await db.list_active_forced_campaigns(limit=15)
+        missing_forced: list[InlineKeyboardButton] = []
+        for fc in forced_list:
+            if int(fc["owner_id"]) == user_id:
+                continue
+            is_m = await user_is_member(context, fc["chat_id"], user_id)
+            if is_m is False:
+                missing_forced.append(
+                    InlineKeyboardButton(f"📢 {str(fc['chat_title'])[:28]}", url=fc["public_link"])
+                )
+        if missing_forced:
+            rows = [[btn] for btn in missing_forced]
+            rows.append([InlineKeyboardButton("✅ تحقق من الاشتراكات", callback_data="membership:check")])
+            return False, "🔒 للمتابعة، يرجى الاشتراك في القنوات التالية:", InlineKeyboardMarkup(rows)
+
     return True, None, None
+
+
+async def _render_slow_channel_item(
+    query,
+    db: Database,
+    user_id: int,
+    index: int,
+) -> None:
+    items = await db.list_available_campaigns_for_user(user_id, mode="slow", limit=25)
+    back_rows = [
+        [InlineKeyboardButton("🔄 تحديث", callback_data="campaigns:slow:0")],
+        [InlineKeyboardButton("🏠 العودة إلى القائمة الرئيسية", callback_data="user:home")],
+    ]
+    if not items:
+        await _safe_edit(
+            query,
+            "لا يتوفر قنوات عد في وقت آخر ⏳",
+            reply_markup=InlineKeyboardMarkup(back_rows),
+        )
+        return
+
+    safe_idx = index % len(items)
+    campaign = items[safe_idx]
+    next_idx = (safe_idx + 1) % len(items)
+
+    buttons: list[list[InlineKeyboardButton]] = []
+    if campaign.get("public_link") and str(campaign["public_link"]).startswith(("https://", "http://")):
+        buttons.append([InlineKeyboardButton("📺 افتح القناة/المجموعة", url=campaign["public_link"])])
+    buttons.append([
+        InlineKeyboardButton("✅ تحقق", callback_data=f"campaigns:verify_slow:{campaign['campaign_id']}:{next_idx}"),
+        InlineKeyboardButton("⏭ التالي / تخطي", callback_data=f"campaigns:slow:{next_idx}"),
+    ])
+    buttons.append([InlineKeyboardButton("🚩 إبلاغ", callback_data=f"campaigns:report:{campaign['campaign_id']}:{next_idx}")])
+    buttons.append([InlineKeyboardButton("🔄 تحديث", callback_data=f"campaigns:slow:{safe_idx}")])
+    buttons.append([InlineKeyboardButton("🏠 العودة إلى القائمة الرئيسية", callback_data="user:home")])
+
+    user_row = await db.get_user(user_id) or {}
+    bal = int(user_row.get("balance") or 0)
+
+    text = (
+        "💫 **تجميع النقاط — الاشتراك البطيء**\n\n"
+        f"📺 الجهة: **{campaign['chat_title']}**\n"
+        f"✨ المكافأة: **+{campaign['reward_per_member']}** نقطة\n"
+        f"📊 التقدم: `{campaign['paid_members']}/{campaign['target_members']}`\n\n"
+        "**الخطوات:**\n"
+        "1️⃣ افتح الرابط وانضم إلى القناة أو المجموعة.\n"
+        "2️⃣ اضغط **تحقق** لاستلام النقاط أو **التالي / تخطي** للانتقال.\n\n"
+        f"💎 رصيدك: `{bal}` نقطة"
+    )
+    await _safe_edit(query, text, parse_mode="Markdown", reply_markup=InlineKeyboardMarkup(buttons))
+
+
+async def _render_turbo_view(query, db: Database, user_id: int) -> None:
+    items = await db.list_available_campaigns_for_user(user_id, mode="slow", limit=10)
+    back_rows = [
+        [InlineKeyboardButton("🔄 تحديث", callback_data="campaigns:turbo")],
+        [InlineKeyboardButton("🏠 العودة إلى القائمة الرئيسية", callback_data="user:home")],
+    ]
+    if not items:
+        await _safe_edit(
+            query,
+            "لا يتوفر قنوات عد في وقت آخر ⏳",
+            reply_markup=InlineKeyboardMarkup(back_rows),
+        )
+        return
+
+    total_reward = sum(int(c["reward_per_member"] or 0) for c in items)
+    user_row = await db.get_user(user_id) or {}
+    bal = int(user_row.get("balance") or 0)
+
+    rows: list[list[InlineKeyboardButton]] = []
+    for c in items:
+        if c.get("public_link") and str(c["public_link"]).startswith(("https://", "http://")):
+            rows.append([InlineKeyboardButton(f"⚡ {str(c['chat_title'])[:26]} (+{c['reward_per_member']})", url=c["public_link"])])
+
+    rows.append([InlineKeyboardButton("✅ تحقق من الاشتراكات", callback_data="campaigns:verify_turbo")])
+    rows.append([InlineKeyboardButton("🔄 تحديث", callback_data="campaigns:turbo")])
+    rows.append([InlineKeyboardButton("🏠 العودة إلى القائمة الرئيسية", callback_data="user:home")])
+
+    text = (
+        "⚡ **الاشتراك السريع (تيربو)**\n\n"
+        f"📺 القنوات: `{len(items)}`\n"
+        f"✨ المكافأة الإجمالية: `+{total_reward}` نقطة\n\n"
+        "**الخطوات:**\n"
+        "1️⃣ اشترك في القنوات والمجموعات أدناه.\n"
+        "2️⃣ اضغط **تحقق من الاشتراكات** لصرف المكافآت دفعة واحدة.\n\n"
+        f"💎 رصيدك: `{bal}` نقطة"
+    )
+    await _safe_edit(query, text, parse_mode="Markdown", reply_markup=InlineKeyboardMarkup(rows))
 
 
 async def campaign_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -208,6 +317,7 @@ async def campaign_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     db: Database = context.application.bot_data["db"]
     data = query.data or ""
     admin_id = _get_admin_id(context)
+    contact = _get_contact_username(context)
 
     allowed, denial_msg, denial_markup = await _check_access(user_id, admin_id, db, context)
     if not allowed:
@@ -221,135 +331,209 @@ async def campaign_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         for claim in recent_paid or []:
             await _clawback_if_left_within_24h(db, context, user_id, claim)
 
-    if data == "campaigns:list":
-        campaigns = await db.list_campaigns("active", 15)
-        rows: list[list[InlineKeyboardButton]] = []
-        for campaign in campaigns:
-            if int(campaign["owner_id"]) == user_id:
-                continue
-            if int(campaign["paid_members"]) >= int(campaign["target_members"]):
-                continue
-            progress = f"{campaign['paid_members']}/{campaign['target_members']}"
-            title = (campaign["chat_title"] or "بدون عنوان")[:22]
-            rows.append([
-                InlineKeyboardButton(
-                    f"{title} · {campaign['reward_per_member']} نقطة · {progress}",
-                    callback_data=f"campaigns:claim:{campaign['campaign_id']}",
-                )
-            ])
+    if data == "campaigns:earn_hub":
+        user_row = await db.get_user(user_id) or {}
+        bal = int(user_row.get("balance") or 0)
+        slow_rew = await db.get_setting("slow_join_reward", "20")
+        ref_rew = await db.get_setting("referral_inviter_reward", "10")
+        text = (
+            f"💎 **رصيدك:** `{bal}` نقطة\n\n"
+            "اختر طريقة تجميع النقاط 👇\n\n"
+            f"📺 **قنوات** — اشتراك بطيء (`+{slow_rew}` نقطة لكل جهة)\n"
+            "⚡ **تيربو** — اشتراك سريع حتى 10 قنوات/مجموعات دفعة واحدة\n"
+            f"👥 **دعوة أصدقاء** — `+{ref_rew}` نقطة لكل صديق مفعّل"
+        )
+        markup = InlineKeyboardMarkup([
+            [
+                InlineKeyboardButton("📺 قنوات", callback_data="campaigns:slow:0"),
+                InlineKeyboardButton("⚡ تيربو", callback_data="campaigns:turbo"),
+            ],
+            [
+                InlineKeyboardButton("👥 دعوة أصدقاء", callback_data="user:referral"),
+            ],
+            [
+                InlineKeyboardButton("🏠 العودة إلى القائمة الرئيسية", callback_data="user:home"),
+            ],
+        ])
+        await _safe_edit(query, text, parse_mode="Markdown", reply_markup=markup)
+        return
 
-        if not rows:
+    if data.startswith("campaigns:slow:"):
+        try:
+            idx = int(data.rsplit(":", 1)[1])
+        except ValueError:
+            idx = 0
+        await _render_slow_channel_item(query, db, user_id, idx)
+        return
+
+    if data == "campaigns:turbo":
+        await _render_turbo_view(query, db, user_id)
+        return
+
+    if data.startswith("campaigns:report:"):
+        parts = data.split(":")
+        next_idx = int(parts[3]) if len(parts) > 3 and parts[3].isdigit() else 0
+        await _safe_answer(query)
+        await _render_slow_channel_item(query, db, user_id, next_idx)
+        return
+
+    if data.startswith("campaigns:verify_slow:"):
+        parts = data.split(":")
+        if len(parts) < 4:
+            return
+        campaign_id = int(parts[2])
+        next_idx = int(parts[3]) if parts[3].isdigit() else 0
+
+        campaign = await db.get_campaign(campaign_id)
+        if not campaign or campaign["status"] != "active":
             await _safe_edit(
                 query,
-                "لا توجد طلبات تمويل متاحة حاليًا.",
-                reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ القائمة", callback_data="user:home")]]),
+                "هذا التمويل لم يعد متاحًا.",
+                reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🏠 العودة إلى القائمة الرئيسية", callback_data="user:home")]]),
             )
             return
 
-        rows.append([InlineKeyboardButton("⬅️ القائمة", callback_data="user:home")])
+        if int(campaign["owner_id"]) == user_id:
+            await _safe_edit(query, "لا يمكنك تنفيذ تمويلك بنفسك.")
+            return
+
+        is_m = await user_is_member(context, campaign["chat_id"], user_id)
+        if is_m is not True:
+            buttons = [
+                [InlineKeyboardButton("📺 افتح القناة/المجموعة", url=campaign["public_link"])],
+                [
+                    InlineKeyboardButton("✅ تحقق", callback_data=f"campaigns:verify_slow:{campaign_id}:{next_idx}"),
+                    InlineKeyboardButton("⏭ التالي / تخطي", callback_data=f"campaigns:slow:{next_idx}"),
+                ],
+                [InlineKeyboardButton("🏠 العودة إلى القائمة الرئيسية", callback_data="user:home")],
+            ]
+            await _safe_edit(
+                query,
+                "لم يتم رصد اشتراكك بعد. انضم إلى القناة/المجموعة أولًا ثم اضغط تحقق أو التالي.",
+                reply_markup=InlineKeyboardMarkup(buttons),
+            )
+            return
+
+        created = await db.create_claim(campaign_id, user_id)
+        if not created:
+            await _safe_edit(
+                query,
+                "تم تسجيل هذه المهمة مسبقًا أو اكتمل عدد الأعضاء المطلوب.",
+                reply_markup=InlineKeyboardMarkup([
+                    [InlineKeyboardButton("⏭ التالي", callback_data=f"campaigns:slow:{next_idx}")],
+                    [InlineKeyboardButton("🏠 العودة إلى القائمة الرئيسية", callback_data="user:home")],
+                ]),
+            )
+            return
+
         await _safe_edit(
             query,
-            "📣 التمويل المتاح\nاختر قناة أو مجموعة لفتح رابطها وطلب تنفيذ المهمة:",
-            reply_markup=InlineKeyboardMarkup(rows),
+            "✅ تم تأكيد اشتراكك وتسجيل مشاركتك بنجاح.\n"
+            "ستُصرف المكافأة بعد 24 ساعة مع التحقق من بقائك مشتركًا (وفي حال المغادرة قبل 24 ساعة تُخصم نقاط الانضمام فقط).",
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("⏭ القناة التالية", callback_data=f"campaigns:slow:{next_idx}")],
+                [InlineKeyboardButton("🏠 العودة إلى القائمة الرئيسية", callback_data="user:home")],
+            ]),
+        )
+        return
+
+    if data == "campaigns:verify_turbo":
+        items = await db.list_available_campaigns_for_user(user_id, mode="slow", limit=10)
+        claimed_count = 0
+        for c in items:
+            if int(c["owner_id"]) == user_id:
+                continue
+            is_m = await user_is_member(context, c["chat_id"], user_id)
+            if is_m is True:
+                if await db.create_claim(int(c["campaign_id"]), user_id):
+                    claimed_count += 1
+
+        msg_txt = (
+            f"✅ تم تسجيل اشتراكك في **{claimed_count}** قناة/مجموعة ضمن التيربو.\n"
+            "تُراجع المكافآت خلال 24 ساعة وتُصرف تلقائيًا عند البقاء مشتركًا."
+            if claimed_count > 0
+            else "لم يتم رصد اشتراك جديد في قنوات التيربو. انضم إلى القنوات أولًا ثم أعد التحقق."
+        )
+        await _safe_edit(
+            query,
+            msg_txt,
+            parse_mode="Markdown",
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("⚡ تحديث التيربو", callback_data="campaigns:turbo")],
+                [InlineKeyboardButton("🏠 العودة إلى القائمة الرئيسية", callback_data="user:home")],
+            ]),
         )
         return
 
     if data == "campaigns:create":
+        forced_pts = await db.get_setting("forced_join_reward", "30")
+        slow_pts = await db.get_setting("slow_join_reward", "20")
+        user_row = await db.get_user(user_id) or {}
+        bal = int(user_row.get("balance") or 0)
+
+        text = (
+            "🚀 **تمويل قناتك أو مجموعتك**\n\n"
+            f"💎 رصيدك الحالي: `{bal}` نقطة\n"
+            f"🔒 نقاط العضو في الاشتراك الإجباري: `{forced_pts}` نقطة\n"
+            f"📺 نقاط العضو في الاشتراك البطيء: `{slow_pts}` نقطة\n\n"
+            "اختر نوع التمويل المطلوب:"
+        )
+        markup = InlineKeyboardMarkup([
+            [InlineKeyboardButton(f"🔒 اشتراك إجباري ({forced_pts} نقطة/عضو)", callback_data="campaigns:pick_mode:forced")],
+            [InlineKeyboardButton(f"📺 اشتراك بطيء ({slow_pts} نقطة/عضو)", callback_data="campaigns:pick_mode:slow")],
+            [InlineKeyboardButton("🏠 العودة إلى القائمة الرئيسية", callback_data="user:home")],
+        ])
+        await _safe_edit(query, text, parse_mode="Markdown", reply_markup=markup)
+        return
+
+    if data.startswith("campaigns:pick_mode:"):
+        mode = data.rsplit(":", 1)[1]
+        if mode not in ("forced", "slow"):
+            mode = "slow"
+        fixed_reward = int(
+            await db.get_setting("forced_join_reward" if mode == "forced" else "slow_join_reward", "30" if mode == "forced" else "20")
+        )
         context.user_data["flow"] = "campaign_chat"
-        context.user_data["flow_data"] = {}
+        context.user_data["flow_data"] = {"mode": mode, "fixed_reward": fixed_reward}
+        mode_ar = "الاشتراك الإجباري" if mode == "forced" else "الاشتراك البطيء"
+
         await _safe_edit(
             query,
-            "➕ **إنشاء تمويل جديد**\n\n"
+            f"➕ **إنشاء تمويل ({mode_ar})**\n\n"
+            f"💎 نقاط كل عضو المحددة: `{fixed_reward}` نقطة\n"
             "أرسل معرف القناة أو المجموعة العامة بهذا الشكل: `@username`\n\n"
-            "يجب أن يكون البوت مشرفًا في القناة/المجموعة حتى يستطيع التحقق من العضوية.\n"
-            "اكتب /cancel للإلغاء.",
+            "يجب أن يكون البوت مشرفًا فيها، واكتب /cancel للإلغاء.",
             parse_mode="Markdown",
         )
         return
 
-    if data.startswith("campaigns:claim:"):
-        try:
-            campaign_id = int(data.rsplit(":", 1)[1])
-        except ValueError:
-            await _safe_edit(query, "معرف التمويل غير صحيح.")
+    if data == "campaigns:my":
+        my_list = await db.list_user_campaigns(user_id, limit=10)
+        if not my_list:
+            await _safe_edit(
+                query,
+                "📋 ليس لديك حملات تمويل حتى الآن.",
+                reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🏠 العودة إلى القائمة الرئيسية", callback_data="user:home")]]),
+            )
             return
 
-        campaign = await db.get_campaign(campaign_id)
-        if not campaign or campaign["status"] != "active":
-            await _safe_edit(query, "هذا التمويل لم يعد متاحًا.")
-            return
-
-        if int(campaign["owner_id"]) == user_id:
-            await _safe_edit(query, "لا يمكنك تنفيذ تمويلك بنفسك.")
-            return
-
-        buttons: list[list[InlineKeyboardButton]] = []
-        if campaign.get("public_link") and str(campaign["public_link"]).startswith(("https://", "http://")):
-            buttons.append([InlineKeyboardButton("فتح القناة/المجموعة", url=campaign["public_link"])])
-        buttons.append([InlineKeyboardButton("تحقّق من انضمامي ✅", callback_data=f"campaigns:verify:{campaign_id}")])
-        buttons.append([InlineKeyboardButton("⬅️ التمويل", callback_data="campaigns:list")])
-
+        lines = ["📋 **تمويلاتي**\n"]
+        for c in my_list:
+            m_txt = "إجباري" if c.get("campaign_mode") == "forced" else "بطيء"
+            lines.append(
+                f"• **#{c['campaign_id']}** ({c['chat_title']}) — {m_txt}\n"
+                f"  الحالة: `{c['status']}` | الأعضاء: `{c['paid_members']}/{c['target_members']}` | المتبقي: `{c['funded_remaining']}` نقطة"
+            )
         await _safe_edit(
             query,
-            f"📣 {campaign['chat_title']}\n\n"
-            f"المكافأة: {campaign['reward_per_member']} نقطة\n"
-            f"التقدم: {campaign['paid_members']}/{campaign['target_members']}\n\n"
-            "1. افتح القناة أو المجموعة وانضم إليها.\n"
-            "2. ارجع واضغط زر (تحقّق من انضمامي).\n"
-            "3. تبقى المكافأة معلّقة 24 ساعة ثم يُعاد التحقق من عضويتك، وفي حال المغادرة قبل 24 ساعة تُخصم نقاط الانضمام فقط.",
-            reply_markup=InlineKeyboardMarkup(buttons),
+            "\n".join(lines),
+            parse_mode="Markdown",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🏠 العودة إلى القائمة الرئيسية", callback_data="user:home")]]),
         )
         return
 
-    if data.startswith("campaigns:verify:"):
-        try:
-            campaign_id = int(data.rsplit(":", 1)[1])
-        except ValueError:
-            await _safe_edit(query, "معرف التمويل غير صحيح.")
-            return
-
-        campaign = await db.get_campaign(campaign_id)
-        if not campaign or campaign["status"] != "active":
-            await _safe_edit(query, "التمويل غير متاح الآن.")
-            return
-
-        if int(campaign["owner_id"]) == user_id:
-            await _safe_edit(query, "لا يمكنك تنفيذ تمويلك بنفسك.")
-            return
-
-        limiter = context.application.bot_data.get("rate_limiter")
-        if limiter is not None and not limiter.allow(user_id):
-            await _safe_edit(query, "طلباتك سريعة جدًا. انتظر قليلًا ثم حاول مرة أخرى.")
-            return
-
-        member_status = await user_is_member(context, campaign["chat_id"], user_id)
-        if member_status is None:
-            await _safe_edit(query, "تعذر التحقق الآن. حاول لاحقًا.")
-            return
-
-        if not member_status:
-            await _safe_edit(query, "لم نعثر على عضويتك. انضم أولًا ثم أعد المحاولة.")
-            return
-
-        created = await db.create_claim(campaign_id, user_id)
-        back_markup = InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ التمويل", callback_data="campaigns:list")]])
-        if created:
-            await _safe_edit(
-                query,
-                "✅ تم تسجيل مشاركتك بنجاح.\n\n"
-                "مكافأتك الآن معلّقة لمدة 24 ساعة. سيعيد البوت التحقق تلقائيًا، ثم يضيف النقاط إلى رصيدك عند نجاح التحقق.",
-                reply_markup=back_markup,
-            )
-        else:
-            await _safe_edit(
-                query,
-                "تم تسجيل مطالبتك سابقًا، أو أن التمويل لم يعد متاحًا. لا يمكن تسجيل المطالبة أكثر من مرة لكل مستخدم.",
-                reply_markup=back_markup,
-            )
-
 
 async def handle_campaign_creation_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
-    """Consume a text message when the user is in the campaign-creation flow."""
     if not update.effective_user or not update.effective_message:
         return False
 
@@ -365,6 +549,7 @@ async def handle_campaign_creation_message(update: Update, context: ContextTypes
     uid = update.effective_user.id
     db: Database = context.application.bot_data["db"]
     admin_id = _get_admin_id(context)
+    contact = _get_contact_username(context)
 
     allowed, denial_msg, denial_markup = await _check_access(
         uid, admin_id, db, context, maintenance_for_memberships=True
@@ -392,22 +577,24 @@ async def handle_campaign_creation_message(update: Update, context: ContextTypes
             return True
 
         if not getattr(chat, "username", None):
-            await msg.reply_text("النسخة الأولى تدعم القنوات والمجموعات العامة ذات @username فقط.")
+            await msg.reply_text("يلزم أن تكون القناة أو المجموعة عامة ولها @username.")
             return True
 
         if not await bot_is_admin_in_chat(context, chat.id):
             await msg.reply_text(
-                "يجب إضافة البوت مشرفًا في القناة/المجموعة أولًا، دون منحه صلاحيات نشر أو حذف غير لازمة. ثم أعد إرسال المعرف."
+                "أضف البوت مشرفًا في القناة/المجموعة أولًا حتى يتمكن من التحقق من العضوية، ثم أعد إرسال المعرف."
             )
             return True
 
-        context.user_data["flow_data"] = {
+        flow_data = context.user_data.get("flow_data") or {}
+        flow_data.update({
             "chat_id": str(chat.id),
             "chat_title": chat.title or text,
             "public_link": f"https://t.me/{chat.username}",
-        }
+        })
+        context.user_data["flow_data"] = flow_data
         context.user_data["flow"] = "campaign_target"
-        await msg.reply_text("كم عدد الأعضاء المطلوبين؟ أرسل رقمًا من 1 إلى 100000.")
+        await msg.reply_text("كم عدد الأعضاء المطلوب تمويلهم؟ أرسل رقمًا صحيحًا من 1 إلى 100000.")
         return True
 
     if flow == "campaign_target":
@@ -416,55 +603,55 @@ async def handle_campaign_creation_message(update: Update, context: ContextTypes
             await msg.reply_text("أرسل عددًا صحيحًا موجبًا لا يتجاوز 100000.")
             return True
 
-        flow_data = context.user_data.setdefault("flow_data", {})
-        flow_data["target"] = target
-        context.user_data["flow"] = "campaign_reward"
-        default_reward = await db.get_setting("default_campaign_reward", "20")
-        await msg.reply_text(
-            f"كم نقطة مكافأة لكل عضو؟ (القيمة الافتراضية المحددة: {default_reward})\n"
-            "أرسل رقمًا من 1 إلى 1000."
-        )
-        return True
+        flow_data = context.user_data.get("flow_data") or {}
+        mode = str(flow_data.get("mode") or "slow")
+        reward = int(flow_data.get("fixed_reward") or 0)
+        if reward <= 0:
+            reward = int(
+                await db.get_setting("forced_join_reward" if mode == "forced" else "slow_join_reward", "30" if mode == "forced" else "20")
+            )
 
-    if flow == "campaign_reward":
-        reward = is_positive_int(text, 1000)
-        if not reward:
-            await msg.reply_text("أرسل عددًا صحيحًا موجبًا لا يتجاوز 1000.")
-            return True
-
-        data = context.user_data.get("flow_data") or {}
-        if not all(k in data for k in ("chat_id", "chat_title", "public_link", "target")):
+        if not all(k in flow_data for k in ("chat_id", "chat_title", "public_link")):
             _clear_campaign_flow(context)
-            await msg.reply_text("انتهت بيانات التمويل، ابدأ إنشاء التمويل من جديد.")
+            await msg.reply_text("انتهت بيانات التمويل، ابدأ من جديد.")
             return True
 
-        target = int(data["target"])
         budget = target * reward
         if budget > _MAX_CAMPAIGN_BUDGET:
-            await msg.reply_text("ميزانية التمويل كبيرة جدًا. خفّض العدد أو المكافأة.")
+            await msg.reply_text("ميزانية التمويل كبيرة جدًا. خفّض عدد الأعضاء المطلوبين.")
             return True
 
         ok, campaign_id, balance = await db.create_campaign(
             uid,
-            data["chat_id"],
-            data["chat_title"],
-            data["public_link"],
+            flow_data["chat_id"],
+            flow_data["chat_title"],
+            flow_data["public_link"],
             target,
             reward,
+            campaign_mode=mode,
         )
         _clear_campaign_flow(context)
 
         if not ok:
+            shortage = max(1, budget - balance)
             await msg.reply_text(
-                f"رصيدك غير كافٍ. الميزانية المطلوبة {budget} نقطة، ورصيدك المتاح {balance} نقطة."
+                f"❌ **نقاطك غير كافية**\n\n"
+                f"• التكلفة المطلوبة لـ `{target}` عضو × `{reward}` نقطة = `{budget}` نقطة بالضبط.\n"
+                f"• رصيدك الحالي: `{balance}` نقطة (ينقصك `{shortage}` نقطة).\n\n"
+                "⭐ يمكنك **شحن النقاط عبر النجوم أو العملات الرقمية** للتمويل، أو التواصل للشحن مع مالك البوت "
+                f"{contact} أو المطور الموضح في البوت.",
+                parse_mode="Markdown",
             )
             return True
 
         await msg.reply_text(
-            f"✅ تم تسجيل التمويل رقم #{campaign_id}.\n\n"
-            f"الميزانية المحجوزة: {budget} نقطة.\n"
-            f"الرصيد المتبقي: {balance} نقطة.\n\n"
-            f"التمويل الآن قيد مراجعة المدير ولن يظهر للمستخدمين حتى اعتماده."
+            f"✅ تم تسجيل التمويل رقم `#{campaign_id}` بنجاح.\n\n"
+            f"• عدد الأعضاء المطلوب: `{target}`\n"
+            f"• نقاط كل عضو: `{reward}`\n"
+            f"• التكلفة المحجوزة: `{budget}` نقطة\n"
+            f"• رصيدك المتبقي: `{balance}` نقطة\n\n"
+            "التمويل الآن قيد مراجعة الإدارة وسيُفعّل بعد الاعتماد.",
+            parse_mode="Markdown",
         )
         return True
 
