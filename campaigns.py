@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 import logging
 import re
 
@@ -17,6 +18,7 @@ _CAMPAIGN_FLOWS = {"campaign_chat", "campaign_target", "campaign_reward"}
 _ALLOWED_CHAT_TYPES = ("channel", "group", "supergroup")
 _ACTIVE_MEMBER_STATUSES = {"member", "administrator", "creator"}
 _MAX_CAMPAIGN_BUDGET = 1_000_000
+_HOLD_HOURS = 24
 
 
 def _get_admin_id(context: ContextTypes.DEFAULT_TYPE) -> int | None:
@@ -45,62 +47,98 @@ async def bot_is_admin_in_chat(context: ContextTypes.DEFAULT_TYPE, chat_id: int 
 async def user_is_member(context: ContextTypes.DEFAULT_TYPE, chat_id: int | str, user_id: int) -> bool | None:
     try:
         member = await context.bot.get_chat_member(chat_id=chat_id, user_id=user_id)
-        return getattr(member, "status", None) in _ACTIVE_MEMBER_STATUSES
+        status = getattr(member, "status", None)
+        if status in _ACTIVE_MEMBER_STATUSES:
+            return True
+        if status == "restricted":
+            return bool(getattr(member, "is_member", False))
+        return False
     except TelegramError as exc:
         logger.warning("Failed to check user %s membership in %s: %s", user_id, chat_id, exc)
         return None
 
 
+async def _clawback_if_left_within_24h(
+    db: Database,
+    context: ContextTypes.DEFAULT_TYPE,
+    user_id: int,
+    claim: dict,
+) -> int:
+    """If user left a paid campaign within 24h of payout, claw back only those joined points."""
+    verified_raw = claim.get("verified_at")
+    if not verified_raw:
+        return 0
+    try:
+        verified_dt = datetime.fromisoformat(str(verified_raw))
+        if verified_dt.tzinfo is None:
+            verified_dt = verified_dt.replace(tzinfo=timezone.utc)
+    except ValueError:
+        return 0
+
+    if datetime.now(timezone.utc) - verified_dt > timedelta(hours=_HOLD_HOURS):
+        return 0
+
+    member_status = await user_is_member(context, claim["chat_id"], user_id)
+    if member_status is not False:
+        return 0
+
+    clawback_fn = getattr(db, "clawback_join_reward", None)
+    if not callable(clawback_fn):
+        return 0
+
+    amount = int(claim.get("reward_per_member") or 0)
+    if amount <= 0:
+        return 0
+
+    deducted = await clawback_fn(
+        claim_id=int(claim["claim_id"]),
+        campaign_id=int(claim["campaign_id"]),
+        user_id=user_id,
+        amount=amount,
+    )
+    return int(deducted or 0)
+
+
 async def process_due_claims(context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Periodically review pending campaign claims and resolve eligible rewards."""
+    """Review pending claims after 24h and enforce 24h retention on recently paid claims."""
     db: Database | None = context.application.bot_data.get("db")
     if db is None:
         return
 
-    get_due_fn = getattr(db, "get_due_claims", None) or getattr(db, "list_due_claims", None)
-    if not callable(get_due_fn):
-        return
-
+    cutoff_iso = (datetime.now(timezone.utc) - timedelta(hours=_HOLD_HOURS)).isoformat(timespec="seconds")
     try:
-        due_claims = await get_due_fn()
+        due_claims = await db.get_due_claims(cutoff_iso)
     except Exception:
         logger.exception("Failed to fetch due campaign claims")
         return
 
-    if not due_claims:
-        return
-
-    for claim in due_claims:
-        claim_id = None
-        campaign_id = None
-        user_id = None
+    for claim in due_claims or []:
         try:
-            claim_id = claim.get("claim_id") if isinstance(claim, dict) else getattr(claim, "claim_id", None)
-            campaign_id = claim.get("campaign_id") if isinstance(claim, dict) else getattr(claim, "campaign_id", None)
-            user_id = claim.get("user_id") if isinstance(claim, dict) else getattr(claim, "user_id", None)
-            chat_id = claim.get("chat_id") if isinstance(claim, dict) else getattr(claim, "chat_id", None)
+            claim_id = int(claim["claim_id"])
+            campaign_id = int(claim["campaign_id"])
+            user_id = int(claim["user_id"])
+            reward = int(claim["reward_per_member"])
+            chat_id = claim["chat_id"]
 
-            if user_id is None or chat_id is None:
-                continue
-
-            member_status = await user_is_member(context, chat_id, int(user_id))
+            member_status = await user_is_member(context, chat_id, user_id)
             if member_status is None:
                 continue
 
-            approve_fn = getattr(db, "approve_claim", None) or getattr(db, "complete_claim", None)
-            reject_fn = getattr(db, "reject_claim", None) or getattr(db, "expire_claim", None)
-
-            if member_status and callable(approve_fn):
-                await approve_fn(claim_id)
-            elif (not member_status) and callable(reject_fn):
-                await reject_fn(claim_id)
+            if member_status:
+                await db.pay_claim(claim_id, campaign_id, user_id, reward)
+            else:
+                await db.reject_claim(claim_id)
         except Exception:
-            logger.exception(
-                "Failed processing claim %s (campaign=%s, user=%s)",
-                claim_id,
-                campaign_id,
-                user_id,
-            )
+            logger.exception("Failed processing due claim %s", claim.get("claim_id"))
+
+    list_recent_paid = getattr(db, "get_recent_paid_claims", None)
+    if callable(list_recent_paid):
+        try:
+            recent_paid = await list_recent_paid(cutoff_iso)
+            for claim in recent_paid or []:
+                await _clawback_if_left_within_24h(db, context, int(claim["user_id"]), claim)
+        except Exception:
+            logger.exception("Failed checking 24h retention on recently paid claims")
 
 
 async def _safe_answer(query) -> None:
@@ -176,11 +214,20 @@ async def campaign_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         await _safe_edit(query, denial_msg or "تعذر متابعة الطلب.", reply_markup=denial_markup)
         return
 
+    list_recent_paid = getattr(db, "get_recent_paid_claims", None)
+    if callable(list_recent_paid):
+        cutoff_iso = (datetime.now(timezone.utc) - timedelta(hours=_HOLD_HOURS)).isoformat(timespec="seconds")
+        recent_paid = await list_recent_paid(cutoff_iso, user_id=user_id)
+        for claim in recent_paid or []:
+            await _clawback_if_left_within_24h(db, context, user_id, claim)
+
     if data == "campaigns:list":
         campaigns = await db.list_campaigns("active", 15)
         rows: list[list[InlineKeyboardButton]] = []
         for campaign in campaigns:
             if int(campaign["owner_id"]) == user_id:
+                continue
+            if int(campaign["paid_members"]) >= int(campaign["target_members"]):
                 continue
             progress = f"{campaign['paid_members']}/{campaign['target_members']}"
             title = (campaign["chat_title"] or "بدون عنوان")[:22]
@@ -249,7 +296,7 @@ async def campaign_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
             f"التقدم: {campaign['paid_members']}/{campaign['target_members']}\n\n"
             "1. افتح القناة أو المجموعة وانضم إليها.\n"
             "2. ارجع واضغط زر (تحقّق من انضمامي).\n"
-            "3. تبقى المكافأة معلّقة 24 ساعة ثم يُعاد التحقق من عضويتك.",
+            "3. تبقى المكافأة معلّقة 24 ساعة ثم يُعاد التحقق من عضويتك، وفي حال المغادرة قبل 24 ساعة تُخصم نقاط الانضمام فقط.",
             reply_markup=InlineKeyboardMarkup(buttons),
         )
         return
@@ -372,7 +419,11 @@ async def handle_campaign_creation_message(update: Update, context: ContextTypes
         flow_data = context.user_data.setdefault("flow_data", {})
         flow_data["target"] = target
         context.user_data["flow"] = "campaign_reward"
-        await msg.reply_text("كم نقطة مكافأة لكل عضو؟ أرسل رقمًا من 1 إلى 1000.")
+        default_reward = await db.get_setting("default_campaign_reward", "20")
+        await msg.reply_text(
+            f"كم نقطة مكافأة لكل عضو؟ (القيمة الافتراضية المحددة: {default_reward})\n"
+            "أرسل رقمًا من 1 إلى 1000."
+        )
         return True
 
     if flow == "campaign_reward":
