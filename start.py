@@ -46,6 +46,28 @@ def _clear_user_flows(context: ContextTypes.DEFAULT_TYPE) -> None:
         context.user_data.pop(key, None)
 
 
+async def _get_user_balance(db: Database, user_id: int) -> str:
+    summary_fn = getattr(db, "user_summary", None)
+    if callable(summary_fn):
+        try:
+            summary = await summary_fn(user_id)
+            if isinstance(summary, dict) and summary.get("balance") is not None:
+                return str(summary["balance"])
+        except Exception:
+            logger.debug("Could not fetch user summary balance for %s", user_id)
+
+    balance_fn = getattr(db, "get_balance", None)
+    if callable(balance_fn):
+        try:
+            bal = await balance_fn(user_id)
+            if bal is not None:
+                return str(bal)
+        except Exception:
+            logger.debug("Could not fetch user balance for %s", user_id)
+
+    return "متاح في رصيدي"
+
+
 async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not update.effective_user or not update.effective_message:
         return
@@ -79,8 +101,24 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
             return
 
     await db.activate_referral(user.id)
+    balance_display = await _get_user_balance(db, user.id)
+    display_name = user.first_name or "صديقي"
+
+    welcome_text = (
+        f"أهلًا بك عزيزي {display_name} 👋\n\n"
+        "🚀 **بوت تمويل الأمير** — لتمويل القنوات والمجموعات وتبادل النقاط.\n\n"
+        "💡 **طرق جمع النقاط:**\n"
+        "• تنفيذ مهام التمويل المتاحة والانضمام للقنوات والمجموعات.\n"
+        "• استلام الهدية اليومية.\n"
+        "• مشاركة رابط الإحالة الخاص بك.\n\n"
+        f"🆔 الـ ID الخاص بك: `{user.id}`\n"
+        f"💰 رصيدك الحالي: `{balance_display}`\n\n"
+        "اختر الخدمة المطلوبة من القائمة:"
+    )
+
     await msg.reply_text(
-        f"أهلًا {user.first_name or 'بك'} 👋\n\nمرحبًا بك في بوت التمويل وتبادل النقاط.\nاختر الخدمة من القائمة:",
+        welcome_text,
+        parse_mode="Markdown",
         reply_markup=main_menu(is_admin),
     )
 
