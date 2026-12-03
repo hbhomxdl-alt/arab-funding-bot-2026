@@ -19,6 +19,8 @@ _ADMIN_FLOWS = {
     "admin_user_amount",
     "admin_setting_value",
     "admin_required_add",
+    "admin_gift_points",
+    "admin_gift_uses",
 }
 
 _SETTING_KEYS = {
@@ -48,6 +50,8 @@ _CAMPAIGN_ACTION_TO_STATUS = {
 _MAX_USER_ID = 10_000_000_000
 _MAX_ADMIN_POINTS = 1_000_000
 _MAX_SETTING_VALUE = 10_000
+_MAX_GIFT_POINTS = 1_000_000
+_MAX_GIFT_USES = 100_000
 
 
 def _get_admin_id(context: ContextTypes.DEFAULT_TYPE) -> int | None:
@@ -59,7 +63,7 @@ def _get_admin_id(context: ContextTypes.DEFAULT_TYPE) -> int | None:
 
 
 def _clear_admin_flow(context: ContextTypes.DEFAULT_TYPE) -> None:
-    for key in ("flow", "admin_action", "target_user_id", "setting_key"):
+    for key in ("flow", "flow_data", "admin_action", "target_user_id", "setting_key"):
         context.user_data.pop(key, None)
 
 
@@ -117,6 +121,9 @@ def _settings_keyboard(maintenance: bool) -> InlineKeyboardMarkup:
         ],
         [
             InlineKeyboardButton("تعديل مكافأة المدعو", callback_data="admin:setting:referral_new_user_reward"),
+        ],
+        [
+            InlineKeyboardButton("🎟 روابط الهدايا للتوزيع", callback_data="admin:gifts"),
         ],
         [
             InlineKeyboardButton(
@@ -177,9 +184,9 @@ async def admin_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             "📊 **إحصائيات البوت**\n\n"
             f"👥 المستخدمون: {stats['users']}\n"
             f"💰 النقاط المتداولة والمحجوزة: {stats['points']}\n"
-            f"🟢 الحملات النشطة: {stats['active']}\n"
-            f"🕒 حملات قيد المراجعة: {stats['pending']}\n"
-            f"✅ الحملات المكتملة: {stats['completed']}\n"
+            f"🟢 التمويل النشط: {stats['active']}\n"
+            f"🕒 تمويل قيد المراجعة: {stats['pending']}\n"
+            f"✅ التمويل المكتمل: {stats['completed']}\n"
             f"🚫 المحظورون: {stats['banned']}"
         )
         markup = InlineKeyboardMarkup([
@@ -194,7 +201,7 @@ async def admin_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         if not campaigns:
             await _safe_edit_message(
                 query,
-                "لا توجد حملات بعد.",
+                "لا توجد طلبات تمويل بعد.",
                 reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ رجوع", callback_data="admin:home")]]),
             )
             return
@@ -209,7 +216,7 @@ async def admin_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
         await _safe_edit_message(
             query,
-            "📋 **إدارة الحملات**\nاختر حملة لعرض تفاصيلها وإدارتها:",
+            "📋 **إدارة التمويل**\nاختر طلب تمويل لعرض تفاصيله وإدارته:",
             parse_mode="Markdown",
             reply_markup=InlineKeyboardMarkup(rows),
         )
@@ -224,8 +231,8 @@ async def admin_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         if not c:
             await _safe_edit_message(
                 query,
-                "الحملة غير موجودة.",
-                reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ الحملات", callback_data="admin:campaigns")]]),
+                "طلب التمويل غير موجود.",
+                reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ التمويل", callback_data="admin:campaigns")]]),
             )
             return
 
@@ -243,10 +250,10 @@ async def admin_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         rows: list[list[InlineKeyboardButton]] = [[btn] for btn in actions]
         if c.get("public_link") and str(c["public_link"]).startswith(("https://", "http://")):
             rows.append([InlineKeyboardButton("فتح القناة/المجموعة", url=c["public_link"])])
-        rows.append([InlineKeyboardButton("⬅️ الحملات", callback_data="admin:campaigns")])
+        rows.append([InlineKeyboardButton("⬅️ التمويل", callback_data="admin:campaigns")])
 
         details = (
-            f"📣 تفاصيل الحملة #{campaign_id}\n\n"
+            f"📣 تفاصيل التمويل #{campaign_id}\n\n"
             f"المالك: {c['owner_id']}\n"
             f"الوجهة: {c['chat_title']}\n"
             f"الحالة: {c['status']}\n"
@@ -273,10 +280,10 @@ async def admin_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
         changed = await db.update_campaign_status(campaign_id, new_status)
         await db.add_admin_log(actor_id, f"campaign_{action}", f"campaign_id={campaign_id}")
-        message = "تم تحديث الحملة." if changed else "تعذر تحديث الحملة."
+        message = "تم تحديث التمويل." if changed else "تعذر تحديث التمويل."
         markup = InlineKeyboardMarkup([
-            [InlineKeyboardButton("عرض الحملة", callback_data=f"admin:campaign:view:{campaign_id}")],
-            [InlineKeyboardButton("قائمة الحملات", callback_data="admin:campaigns")],
+            [InlineKeyboardButton("عرض التمويل", callback_data=f"admin:campaign:view:{campaign_id}")],
+            [InlineKeyboardButton("قائمة التمويل", callback_data="admin:campaigns")],
         ])
         await _safe_edit_message(query, message, reply_markup=markup)
         return
@@ -325,6 +332,38 @@ async def admin_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     if data == "admin:settings":
         _clear_admin_flow(context)
         await _render_settings_view(query, db)
+        return
+
+    if data == "admin:gifts":
+        _clear_admin_flow(context)
+        gifts = await db.list_gift_codes(6)
+        lines = [
+            "🎟 **روابط الهدايا للتوزيع**\n",
+            "يمكنك إنشاء رابط هدية بنقاط محددة وعدد استخدامات ليحصل عليه المستخدمون عند فتح الرابط.",
+        ]
+        if gifts:
+            lines.append("\nآخر روابط الهدايا:")
+            for g in gifts:
+                status_txt = "نشط" if int(g["active"]) == 1 and int(g["used_count"]) < int(g["max_uses"]) else "منتهي"
+                lines.append(f"• `{g['code']}` — {g['points']} نقطة ({g['used_count']}/{g['max_uses']}) · {status_txt}")
+        markup = InlineKeyboardMarkup([
+            [InlineKeyboardButton("➕ إنشاء رابط هدية", callback_data="admin:gift:create")],
+            [InlineKeyboardButton("⬅️ إعدادات", callback_data="admin:settings")],
+        ])
+        await _safe_edit_message(query, "\n".join(lines), parse_mode="Markdown", reply_markup=markup)
+        return
+
+    if data == "admin:gift:create":
+        _clear_admin_flow(context)
+        context.user_data["flow"] = "admin_gift_points"
+        context.user_data["flow_data"] = {}
+        await _safe_edit_message(
+            query,
+            "🎟 **إنشاء رابط هدية جديد**\n\n"
+            "أرسل قيمة النقاط لكل مستفيد (رقم صحيح من 1 إلى 1000000).\n"
+            "اكتب /cancel للإلغاء.",
+            parse_mode="Markdown",
+        )
         return
 
     if data.startswith("admin:setting:"):
@@ -391,6 +430,49 @@ async def handle_admin_message(update: Update, context: ContextTypes.DEFAULT_TYP
     text = update.effective_message.text.strip() if update.effective_message.text else ""
     db: Database = context.application.bot_data["db"]
     msg = update.effective_message
+
+    if flow == "admin_gift_points":
+        points = is_positive_int(text, _MAX_GIFT_POINTS)
+        if not points:
+            await msg.reply_text("أرسل عدد نقاط صحيح موجب حتى 1000000.")
+            return True
+
+        flow_data = context.user_data.setdefault("flow_data", {})
+        flow_data["points"] = points
+        context.user_data["flow"] = "admin_gift_uses"
+        await msg.reply_text("كم عدد الأشخاص المسموح لهم باستلام هذه الهدية؟ أرسل رقمًا من 1 إلى 100000.")
+        return True
+
+    if flow == "admin_gift_uses":
+        max_uses = is_positive_int(text, _MAX_GIFT_USES)
+        if not max_uses:
+            await msg.reply_text("أرسل عدد استخدامات صحيح موجب حتى 100000.")
+            return True
+
+        flow_data = context.user_data.get("flow_data") or {}
+        points = int(flow_data.get("points") or 0)
+        if points <= 0:
+            _clear_admin_flow(context)
+            await msg.reply_text("انتهت جلسة إنشاء الهدية، حاول مجددًا.")
+            return True
+
+        code = await db.create_gift_code(admin_id, points, max_uses)
+        await db.add_admin_log(admin_id, "gift_create", f"code={code}, points={points}, uses={max_uses}")
+        _clear_admin_flow(context)
+
+        me = await context.bot.get_me()
+        bot_username = getattr(me, "username", None) or ""
+        share_link = f"https://t.me/{bot_username}?start=gift_{code}" if bot_username else f"/start gift_{code}"
+
+        await msg.reply_text(
+            f"✅ **تم إنشاء رابط الهدية بنجاح**\n\n"
+            f"🎁 قيمة الهدية: `{points}` نقطة\n"
+            f"👥 عدد المستفيدين: `{max_uses}`\n"
+            f"🔑 كود الهدية: `{code}`\n\n"
+            f"🔗 رابط التوزيع:\n`{share_link}`",
+            parse_mode="Markdown",
+        )
+        return True
 
     if flow == "admin_user_id":
         target_id = is_positive_int(text, _MAX_USER_ID)
