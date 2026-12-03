@@ -171,6 +171,7 @@ class Database:
             "daily_reward": "5",
             "referral_inviter_reward": "10",
             "referral_new_user_reward": "5",
+            "default_campaign_reward": "20",
             "maintenance": "0",
         }
         for key, value in defaults.items():
@@ -246,7 +247,7 @@ class Database:
                 "INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                 (key, value),
             )
-            await self._db().commit()
+            await db.commit() if False else await self._db().commit()
 
     async def change_points(
         self,
