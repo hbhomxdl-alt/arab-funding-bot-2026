@@ -42,6 +42,13 @@ class Database:
             raise RuntimeError("Database is not connected")
         return self.conn
 
+    async def _ensure_column(self, table: str, column: str, ddl: str) -> None:
+        db = self._db()
+        cur = await db.execute(f"PRAGMA table_info({table})")
+        cols = {str(r["name"]) for r in await cur.fetchall()}
+        if column not in cols:
+            await db.execute(f"ALTER TABLE {table} ADD COLUMN {ddl}")
+
     async def _create_schema(self) -> None:
         db = self._db()
         await db.executescript(
@@ -51,6 +58,7 @@ class Database:
                 username TEXT,
                 first_name TEXT NOT NULL DEFAULT '',
                 balance INTEGER NOT NULL DEFAULT 0 CHECK(balance >= 0),
+                join_debt INTEGER NOT NULL DEFAULT 0 CHECK(join_debt >= 0),
                 referred_by INTEGER,
                 created_at TEXT NOT NULL,
                 last_seen TEXT NOT NULL,
@@ -95,6 +103,8 @@ class Database:
                 claimed_at TEXT NOT NULL,
                 verified_at TEXT,
                 last_checked_at TEXT,
+                clawed_back_at TEXT,
+                clawed_back_points INTEGER NOT NULL DEFAULT 0,
                 UNIQUE(campaign_id, user_id),
                 FOREIGN KEY(campaign_id) REFERENCES campaigns(campaign_id),
                 FOREIGN KEY(user_id) REFERENCES users(user_id)
@@ -167,6 +177,10 @@ class Database:
             );
             """
         )
+        await self._ensure_column("users", "join_debt", "join_debt INTEGER NOT NULL DEFAULT 0 CHECK(join_debt >= 0)")
+        await self._ensure_column("campaign_claims", "clawed_back_at", "clawed_back_at TEXT")
+        await self._ensure_column("campaign_claims", "clawed_back_points", "clawed_back_points INTEGER NOT NULL DEFAULT 0")
+
         defaults = {
             "daily_reward": "5",
             "referral_inviter_reward": "10",
@@ -247,7 +261,54 @@ class Database:
                 "INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                 (key, value),
             )
-            await db.commit() if False else await self._db().commit()
+            await self._db().commit()
+
+    async def _credit_with_join_debt_tx(
+        self,
+        db: aiosqlite.Connection,
+        user_id: int,
+        amount: int,
+        kind: str,
+        note: str,
+        ref_id: str | None,
+        now: str,
+    ) -> int:
+        """Credit positive points while automatically deducting any join_debt first."""
+        cur = await db.execute("SELECT balance, join_debt FROM users WHERE user_id=?", (user_id,))
+        row = await cur.fetchone()
+        if not row:
+            return 0
+
+        bal = int(row["balance"])
+        debt = int(row["join_debt"])
+
+        if debt > 0:
+            repaid = min(debt, amount)
+            new_debt = debt - repaid
+            credited = amount - repaid
+            new_bal = bal + credited
+            await db.execute(
+                "UPDATE users SET balance=?, join_debt=? WHERE user_id=?",
+                (new_bal, new_debt, user_id),
+            )
+            await db.execute(
+                "INSERT INTO transactions(user_id,amount,kind,ref_id,note,created_at) VALUES(?,?,?,?,?,?)",
+                (user_id, -repaid, "join_debt_repay", ref_id, f"استقطاع سالب نقاط الانضمام ({note})", now),
+            )
+            if credited > 0:
+                await db.execute(
+                    "INSERT INTO transactions(user_id,amount,kind,ref_id,note,created_at) VALUES(?,?,?,?,?,?)",
+                    (user_id, credited, kind, ref_id, note, now),
+                )
+            return new_bal
+
+        new_bal = bal + amount
+        await db.execute("UPDATE users SET balance=? WHERE user_id=?", (new_bal, user_id))
+        await db.execute(
+            "INSERT INTO transactions(user_id,amount,kind,ref_id,note,created_at) VALUES(?,?,?,?,?,?)",
+            (user_id, amount, kind, ref_id, note, now),
+        )
+        return new_bal
 
     async def change_points(
         self,
@@ -257,7 +318,7 @@ class Database:
         note: str,
         ref_id: str | None = None,
     ) -> tuple[bool, int]:
-        """Atomic wallet change; amount can be negative. Returns (success, new balance)."""
+        """Atomic wallet change; positive amounts auto-settle join_debt first."""
         if amount == 0:
             user = await self.get_user(user_id)
             return (user is not None, int(user["balance"]) if user else 0)
@@ -272,6 +333,12 @@ class Database:
                     await db.rollback()
                     return False, 0
 
+                now = utc_now()
+                if amount > 0:
+                    new_balance = await self._credit_with_join_debt_tx(db, user_id, amount, kind, note, ref_id, now)
+                    await db.commit()
+                    return True, new_balance
+
                 new_balance = int(row[0]) + amount
                 if new_balance < 0:
                     await db.rollback()
@@ -280,7 +347,7 @@ class Database:
                 await db.execute("UPDATE users SET balance=? WHERE user_id=?", (new_balance, user_id))
                 await db.execute(
                     "INSERT INTO transactions(user_id,amount,kind,ref_id,note,created_at) VALUES(?,?,?,?,?,?)",
-                    (user_id, amount, kind, ref_id, note, utc_now()),
+                    (user_id, amount, kind, ref_id, note, now),
                 )
                 await db.commit()
                 return True, new_balance
@@ -328,11 +395,7 @@ class Database:
                     (referred_id, new_reward, "welcome_referral", "مكافأة التسجيل عبر الإحالة"),
                 ):
                     if amount > 0:
-                        await db.execute("UPDATE users SET balance=balance+? WHERE user_id=?", (amount, uid))
-                        await db.execute(
-                            "INSERT INTO transactions(user_id,amount,kind,ref_id,note,created_at) VALUES(?,?,?,?,?,?)",
-                            (uid, amount, kind, str(referred_id), note, now),
-                        )
+                        await self._credit_with_join_debt_tx(db, uid, amount, kind, note, str(referred_id), now)
                 await db.commit()
                 return True
             except Exception:
@@ -359,14 +422,7 @@ class Database:
                     "INSERT INTO daily_rewards(user_id,reward_date,amount,created_at) VALUES(?,?,?,?)",
                     (user_id, local_date, reward, now),
                 )
-                await db.execute("UPDATE users SET balance=balance+? WHERE user_id=?", (reward, user_id))
-                await db.execute(
-                    "INSERT INTO transactions(user_id,amount,kind,ref_id,note,created_at) VALUES(?,?,?,?,?,?)",
-                    (user_id, reward, "daily", local_date, "الهدية اليومية", now),
-                )
-                cur = await db.execute("SELECT balance FROM users WHERE user_id=?", (user_id,))
-                row = await cur.fetchone()
-                balance = int(row[0]) if row else 0
+                balance = await self._credit_with_join_debt_tx(db, user_id, reward, "daily", "الهدية اليومية", local_date, now)
                 await db.commit()
                 return True, balance
             except Exception:
@@ -439,17 +495,9 @@ class Database:
                     "UPDATE gift_codes SET used_count = used_count + 1 WHERE code=?",
                     (normalized,),
                 )
-                await db.execute(
-                    "UPDATE users SET balance = balance + ? WHERE user_id=?",
-                    (points, user_id),
+                new_balance = await self._credit_with_join_debt_tx(
+                    db, user_id, points, "gift", f"هدية رابط ({normalized})", normalized, now
                 )
-                await db.execute(
-                    "INSERT INTO transactions(user_id,amount,kind,ref_id,note,created_at) VALUES(?,?,?,?,?,?)",
-                    (user_id, points, "gift", normalized, f"هدية رابط ({normalized})", now),
-                )
-                cur_after = await db.execute("SELECT balance FROM users WHERE user_id=?", (user_id,))
-                after_row = await cur_after.fetchone()
-                new_balance = int(after_row[0]) if after_row else current_bal + points
                 await db.commit()
                 return "claimed", points, new_balance
             except Exception:
@@ -537,17 +585,14 @@ class Database:
                     refund = int(campaign["funded_remaining"])
                     owner_id = int(campaign["owner_id"])
                     if refund > 0:
-                        await db.execute("UPDATE users SET balance=balance+? WHERE user_id=?", (refund, owner_id))
-                        await db.execute(
-                            "INSERT INTO transactions(user_id,amount,kind,ref_id,note,created_at) VALUES(?,?,?,?,?,?)",
-                            (
-                                owner_id,
-                                refund,
-                                "campaign_refund",
-                                str(campaign_id),
-                                f"استرداد المتبقي من الحملة #{campaign_id}",
-                                now,
-                            ),
+                        await self._credit_with_join_debt_tx(
+                            db,
+                            owner_id,
+                            refund,
+                            "campaign_refund",
+                            f"استرداد المتبقي من الحملة #{campaign_id}",
+                            str(campaign_id),
+                            now,
                         )
                     await db.execute(
                         "UPDATE campaigns SET funded_remaining=0,status=?,updated_at=? WHERE campaign_id=?",
@@ -612,6 +657,95 @@ class Database:
         )
         return [dict(r) for r in await cur.fetchall()]
 
+    async def get_recent_paid_claims(self, since_iso: str, user_id: int | None = None) -> list[dict[str, Any]]:
+        if user_id is not None:
+            cur = await self._db().execute(
+                "SELECT cc.*, c.chat_id, c.chat_title, c.reward_per_member "
+                "FROM campaign_claims cc JOIN campaigns c ON c.campaign_id=cc.campaign_id "
+                "WHERE cc.status='paid' AND cc.user_id=? AND cc.clawed_back_at IS NULL "
+                "AND cc.verified_at IS NOT NULL AND cc.verified_at>=? ORDER BY cc.claim_id ASC LIMIT 50",
+                (user_id, since_iso),
+            )
+        else:
+            cur = await self._db().execute(
+                "SELECT cc.*, c.chat_id, c.chat_title, c.reward_per_member "
+                "FROM campaign_claims cc JOIN campaigns c ON c.campaign_id=cc.campaign_id "
+                "WHERE cc.status='paid' AND cc.clawed_back_at IS NULL "
+                "AND cc.verified_at IS NOT NULL AND cc.verified_at>=? ORDER BY cc.claim_id ASC LIMIT 100",
+                (since_iso,),
+            )
+        return [dict(r) for r in await cur.fetchall()]
+
+    async def clawback_join_reward(self, claim_id: int, campaign_id: int, user_id: int, amount: int) -> int:
+        """Deduct only the joined reward amount; record unpaid remainder in join_debt."""
+        if amount <= 0:
+            return 0
+        async with self.lock:
+            db = self._db()
+            await db.execute("BEGIN IMMEDIATE")
+            try:
+                cur = await db.execute(
+                    "SELECT status, clawed_back_at FROM campaign_claims WHERE claim_id=? AND user_id=?",
+                    (claim_id, user_id),
+                )
+                claim = await cur.fetchone()
+                if not claim or str(claim["status"]) != "paid" or claim["clawed_back_at"] is not None:
+                    await db.rollback()
+                    return 0
+
+                ucur = await db.execute("SELECT balance, join_debt FROM users WHERE user_id=?", (user_id,))
+                urow = await ucur.fetchone()
+                if not urow:
+                    await db.rollback()
+                    return 0
+
+                bal = int(urow["balance"])
+                debt = int(urow["join_debt"])
+                deducted_from_bal = min(bal, amount)
+                added_to_debt = amount - deducted_from_bal
+                new_bal = bal - deducted_from_bal
+                new_debt = debt + added_to_debt
+                now = utc_now()
+
+                await db.execute(
+                    "UPDATE users SET balance=?, join_debt=? WHERE user_id=?",
+                    (new_bal, new_debt, user_id),
+                )
+                await db.execute(
+                    "UPDATE campaign_claims SET status='clawed_back', clawed_back_at=?, clawed_back_points=?, last_checked_at=? "
+                    "WHERE claim_id=?",
+                    (now, amount, now, claim_id),
+                )
+                if deducted_from_bal > 0:
+                    await db.execute(
+                        "INSERT INTO transactions(user_id,amount,kind,ref_id,note,created_at) VALUES(?,?,?,?,?,?)",
+                        (
+                            user_id,
+                            -deducted_from_bal,
+                            "join_leave_clawback",
+                            str(campaign_id),
+                            f"خصم نقاط الانضمام لمغادرة التمويل #{campaign_id} خلال 24 ساعة",
+                            now,
+                        ),
+                    )
+                if added_to_debt > 0:
+                    await db.execute(
+                        "INSERT INTO transactions(user_id,amount,kind,ref_id,note,created_at) VALUES(?,?,?,?,?,?)",
+                        (
+                            user_id,
+                            -added_to_debt,
+                            "join_debt_accrued",
+                            str(campaign_id),
+                            f"سالب نقاط انضمام ({added_to_debt}) لمغادرة التمويل #{campaign_id} خلال 24 ساعة",
+                            now,
+                        ),
+                    )
+                await db.commit()
+                return amount
+            except Exception:
+                await db.rollback()
+                raise
+
     async def pay_claim(self, claim_id: int, campaign_id: int, user_id: int, reward: int) -> bool:
         async with self.lock:
             db = self._db()
@@ -635,10 +769,8 @@ class Database:
                     return False
 
                 now = utc_now()
-                await db.execute("UPDATE users SET balance=balance+? WHERE user_id=?", (reward, user_id))
-                await db.execute(
-                    "INSERT INTO transactions(user_id,amount,kind,ref_id,note,created_at) VALUES(?,?,?,?,?,?)",
-                    (user_id, reward, "campaign_reward", str(campaign_id), f"مكافأة الحملة #{campaign_id}", now),
+                await self._credit_with_join_debt_tx(
+                    db, user_id, reward, "campaign_reward", f"مكافأة الحملة #{campaign_id}", str(campaign_id), now
                 )
                 paid = int(campaign["paid_members"]) + 1
                 remaining = int(campaign["funded_remaining"]) - reward
