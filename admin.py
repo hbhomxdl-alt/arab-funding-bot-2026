@@ -21,6 +21,8 @@ _ADMIN_FLOWS = {
     "admin_required_add",
     "admin_gift_points",
     "admin_gift_uses",
+    "admin_rank_value",
+    "admin_label_value",
 }
 
 _SETTING_KEYS = {
@@ -28,6 +30,23 @@ _SETTING_KEYS = {
     "referral_inviter_reward",
     "referral_new_user_reward",
     "default_campaign_reward",
+    "forced_join_reward",
+    "slow_join_reward",
+    "transfer_min",
+    "transfer_max",
+    "transfer_fee",
+}
+
+_LABEL_NAMES = {
+    "earn": "تجميع النقاط",
+    "create_campaign": "تمويل قناتك أو مجموعتك",
+    "transfer": "تحويل النقاط",
+    "account": "معلومات حسابك",
+    "invite": "ادعُ صديقاً",
+    "top": "أفضل المشتركين",
+    "shop": "الشحن والإعلانات",
+    "daily": "الهدية اليومية",
+    "my_campaigns": "تمويلاتي",
 }
 
 _USER_ACTIONS = {"add", "deduct", "gift", "info", "ban", "unban"}
@@ -50,7 +69,7 @@ _CAMPAIGN_ACTION_TO_STATUS = {
 
 _MAX_USER_ID = 10_000_000_000
 _MAX_ADMIN_POINTS = 1_000_000
-_MAX_SETTING_VALUE = 10_000
+_MAX_SETTING_VALUE = 100_000
 _MAX_GIFT_POINTS = 1_000_000
 _MAX_GIFT_USES = 100_000
 
@@ -117,12 +136,27 @@ async def _is_admin(query, context: ContextTypes.DEFAULT_TYPE) -> bool:
 def _settings_keyboard(maintenance: bool) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([
         [
-            InlineKeyboardButton("تعديل الهدية اليومية", callback_data="admin:setting:daily_reward"),
-            InlineKeyboardButton("تحديد نقاط كل عضو", callback_data="admin:setting:default_campaign_reward"),
+            InlineKeyboardButton("🔒 نقاط عضو (إجباري)", callback_data="admin:setting:forced_join_reward"),
+            InlineKeyboardButton("📺 نقاط عضو (بطيء)", callback_data="admin:setting:slow_join_reward"),
         ],
         [
-            InlineKeyboardButton("تعديل مكافأة الداعي", callback_data="admin:setting:referral_inviter_reward"),
-            InlineKeyboardButton("تعديل مكافأة المدعو", callback_data="admin:setting:referral_new_user_reward"),
+            InlineKeyboardButton("الهدية اليومية", callback_data="admin:setting:daily_reward"),
+            InlineKeyboardButton("نقاط التمويل الافتراضية", callback_data="admin:setting:default_campaign_reward"),
+        ],
+        [
+            InlineKeyboardButton("مكافأة الداعي", callback_data="admin:setting:referral_inviter_reward"),
+            InlineKeyboardButton("مكافأة المدعو", callback_data="admin:setting:referral_new_user_reward"),
+        ],
+        [
+            InlineKeyboardButton("⬇️ حد التحويل الأدنى", callback_data="admin:setting:transfer_min"),
+            InlineKeyboardButton("⬆️ حد التحويل الأقصى", callback_data="admin:setting:transfer_max"),
+        ],
+        [
+            InlineKeyboardButton("💳 عمولة التحويل", callback_data="admin:setting:transfer_fee"),
+            InlineKeyboardButton("🏆 المراكز الـ 5 والدعوات", callback_data="admin:ranks_menu"),
+        ],
+        [
+            InlineKeyboardButton("✏️ تعديل أسماء الأزرار", callback_data="admin:labels_menu"),
         ],
         [
             InlineKeyboardButton("🎟 روابط الهدايا للتوزيع", callback_data="admin:gifts"),
@@ -149,19 +183,26 @@ def _settings_keyboard(maintenance: bool) -> InlineKeyboardMarkup:
 async def _render_settings_view(query, db: Database) -> None:
     daily = await db.get_setting("daily_reward", "5")
     campaign_reward = await db.get_setting("default_campaign_reward", "20")
+    forced_rew = await db.get_setting("forced_join_reward", "30")
+    slow_rew = await db.get_setting("slow_join_reward", "20")
     inviter = await db.get_setting("referral_inviter_reward", "10")
     new_user = await db.get_setting("referral_new_user_reward", "5")
+    t_min = await db.get_setting("transfer_min", "10")
+    t_max = await db.get_setting("transfer_max", "50000")
+    t_fee = await db.get_setting("transfer_fee", "5")
     maintenance = (await db.get_setting("maintenance", "0")) == "1"
     chats = await db.get_required_chats()
 
     text = (
         "⚙️ **إعدادات البوت**\n\n"
-        f"الهدية اليومية: {daily}\n"
-        f"نقاط كل عضو (التمويل): {campaign_reward}\n"
-        f"مكافأة الداعي: {inviter}\n"
-        f"مكافأة المدعو: {new_user}\n"
-        f"وضع الصيانة: {'مفعّل' if maintenance else 'متوقف'}\n"
-        f"اشتراكات إجبارية مفعّلة: {len(chats)}"
+        f"• نقاط عضو (اشتراك إجباري): `{forced_rew}`\n"
+        f"• نقاط عضو (اشتراك بطيء): `{slow_rew}`\n"
+        f"• الهدية اليومية: `{daily}`\n"
+        f"• نقاط التمويل الافتراضية: `{campaign_reward}`\n"
+        f"• مكافأة الداعي / المدعو: `{inviter}` / `{new_user}`\n"
+        f"• التحويل (أدنى/أقصى/عمولة): `{t_min}` / `{t_max}` / `{t_fee}`\n"
+        f"• وضع الصيانة: {'مفعّل' if maintenance else 'متوقف'}\n"
+        f"• اشتراكات إجبارية مفعّلة: `{len(chats)}`"
     )
     await _safe_edit_message(query, text, parse_mode="Markdown", reply_markup=_settings_keyboard(maintenance))
 
@@ -177,12 +218,65 @@ async def admin_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
     if data == "admin:home":
         _clear_admin_flow(context)
+        labels = await db.get_button_labels()
         await _safe_edit_message(
             query,
             "🛠 **لوحة تحكم المدير**\nاختر القسم:",
             parse_mode="Markdown",
-            reply_markup=admin_menu(),
+            reply_markup=admin_menu(labels),
         )
+        return
+
+    if data == "admin:ranks_menu":
+        _clear_admin_flow(context)
+        cfg = await db.get_rank_config()
+        lines = ["🏆 **إعدادات المراكز الخمسة والدعوات**\n"]
+        rows: list[list[InlineKeyboardButton]] = []
+        for pos in ("1", "2", "3", "4", "5"):
+            lines.append(f"• المركز {pos}: جائزة `{cfg[pos]['points']}` نقطة | دعوات محددة: `{cfg[pos]['invites']}`")
+            rows.append([
+                InlineKeyboardButton(f"نقاط المركز {pos}", callback_data=f"admin:rank_set:{pos}:points"),
+                InlineKeyboardButton(f"دعوات المركز {pos}", callback_data=f"admin:rank_set:{pos}:invites"),
+            ])
+        rows.append([InlineKeyboardButton("⬅️ إعدادات", callback_data="admin:settings")])
+        await _safe_edit_message(query, "\n".join(lines), parse_mode="Markdown", reply_markup=InlineKeyboardMarkup(rows))
+        return
+
+    if data.startswith("admin:rank_set:"):
+        parts = data.split(":")
+        if len(parts) < 4:
+            return
+        pos, field = parts[2], parts[3]
+        if pos not in ("1", "2", "3", "4", "5") or field not in ("points", "invites"):
+            return
+        _clear_admin_flow(context)
+        context.user_data["flow"] = "admin_rank_value"
+        context.user_data["flow_data"] = {"pos": pos, "field": field}
+        field_ar = "قيمة النقاط الممنوحة" if field == "points" else "عدد الدعوات المحدد"
+        await _safe_edit_message(query, f"أرسل {field_ar} للمركز {pos} (رقم صحيح من 0 إلى 100000). اكتب /cancel للإلغاء.")
+        return
+
+    if data == "admin:labels_menu":
+        _clear_admin_flow(context)
+        labels = await db.get_button_labels()
+        lines = ["✏️ **تعديل أسماء الأزرار**\nاختر الزر لتغيير اسمه الحالي:"]
+        rows: list[list[InlineKeyboardButton]] = []
+        for k, ar_name in _LABEL_NAMES.items():
+            current_txt = labels.get(k, ar_name)
+            lines.append(f"• {ar_name}: `{current_txt}`")
+            rows.append([InlineKeyboardButton(f"تعديل: {ar_name}", callback_data=f"admin:label_edit:{k}")])
+        rows.append([InlineKeyboardButton("⬅️ إعدادات", callback_data="admin:settings")])
+        await _safe_edit_message(query, "\n".join(lines), parse_mode="Markdown", reply_markup=InlineKeyboardMarkup(rows))
+        return
+
+    if data.startswith("admin:label_edit:"):
+        k = data.split(":", 2)[2]
+        if k not in _LABEL_NAMES:
+            return
+        _clear_admin_flow(context)
+        context.user_data["flow"] = "admin_label_value"
+        context.user_data["flow_data"] = {"label_key": k}
+        await _safe_edit_message(query, f"أرسل الاسم الجديد لزر ({_LABEL_NAMES[k]}). اكتب /cancel للإلغاء.")
         return
 
     if data == "admin:stats":
@@ -213,7 +307,7 @@ async def admin_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             )
             return
 
-        rows: list[list[InlineKeyboardButton]] = []
+        rows = []
         for c in campaigns:
             status_label = _CAMPAIGN_STATUS_LABELS.get(c["status"], c["status"])
             title = (c["chat_title"] or "بدون عنوان")[:18]
@@ -254,7 +348,7 @@ async def admin_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             actions.append(InlineKeyboardButton("▶️ استئناف", callback_data=f"admin:campaign:resume:{campaign_id}"))
             actions.append(InlineKeyboardButton("🗑 إلغاء واسترداد", callback_data=f"admin:campaign:cancel:{campaign_id}"))
 
-        rows: list[list[InlineKeyboardButton]] = [[btn] for btn in actions]
+        rows = [[btn] for btn in actions]
         if c.get("public_link") and str(c["public_link"]).startswith(("https://", "http://")):
             rows.append([InlineKeyboardButton("فتح القناة/المجموعة", url=c["public_link"])])
         rows.append([InlineKeyboardButton("⬅️ التمويل", callback_data="admin:campaigns")])
@@ -263,6 +357,7 @@ async def admin_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             f"📣 تفاصيل التمويل #{campaign_id}\n\n"
             f"المالك: {c['owner_id']}\n"
             f"الوجهة: {c['chat_title']}\n"
+            f"النوع: {c.get('campaign_mode') or 'slow'}\n"
             f"الحالة: {c['status']}\n"
             f"المطلوب: {c['target_members']}\n"
             f"المكتمل: {c['paid_members']}\n"
@@ -423,12 +518,8 @@ async def admin_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         _clear_admin_flow(context)
         context.user_data["flow"] = "admin_setting_value"
         context.user_data["setting_key"] = key
-        prompt = (
-            "أرسل قيمة نقاط كل عضو الافتراضية (عدد صحيح من 1 إلى 10000)."
-            if key == "default_campaign_reward"
-            else "أرسل القيمة الجديدة كعدد صحيح من 0 إلى 10000."
-        )
-        await _safe_edit_message(query, prompt)
+        min_val = 1 if key in ("default_campaign_reward", "forced_join_reward", "slow_join_reward", "transfer_min", "transfer_max") else 0
+        await _safe_edit_message(query, f"أرسل القيمة الجديدة كعدد صحيح من {min_val} إلى {_MAX_SETTING_VALUE}.")
         return
 
     if data == "admin:maintenance:toggle":
@@ -485,6 +576,33 @@ async def handle_admin_message(update: Update, context: ContextTypes.DEFAULT_TYP
     text = update.effective_message.text.strip() if update.effective_message.text else ""
     db: Database = context.application.bot_data["db"]
     msg = update.effective_message
+
+    if flow == "admin_rank_value":
+        val = _parse_setting_value(text)
+        if val is None:
+            await msg.reply_text("أرسل رقمًا صحيحًا من 0 إلى 100000.")
+            return True
+        fdata = context.user_data.get("flow_data") or {}
+        pos = str(fdata.get("pos") or "")
+        field = str(fdata.get("field") or "")
+        _clear_admin_flow(context)
+        await db.set_rank_value(pos, field, val)
+        await db.add_admin_log(admin_id, "rank_update", f"pos={pos}, field={field}, val={val}")
+        await msg.reply_text("✅ تم تحديث إعداد المركز بنجاح.")
+        return True
+
+    if flow == "admin_label_value":
+        if not text or len(text) > 64:
+            await msg.reply_text("أرسل اسمًا نصيًا لا يتجاوز 64 حرفًا.")
+            return True
+        fdata = context.user_data.get("flow_data") or {}
+        lkey = str(fdata.get("label_key") or "")
+        _clear_admin_flow(context)
+        if lkey:
+            await db.set_button_label(lkey, text)
+            await db.add_admin_log(admin_id, "label_update", f"{lkey}={text}")
+            await msg.reply_text("✅ تم تحديث اسم الزر بنجاح.")
+        return True
 
     if flow == "admin_gift_points":
         points = is_positive_int(text, _MAX_GIFT_POINTS)
@@ -624,10 +742,10 @@ async def handle_admin_message(update: Update, context: ContextTypes.DEFAULT_TYP
             _clear_admin_flow(context)
             return True
 
-        min_val = 1 if key == "default_campaign_reward" else 0
+        min_val = 1 if key in ("default_campaign_reward", "forced_join_reward", "slow_join_reward", "transfer_min", "transfer_max") else 0
         value = _parse_setting_value(text)
         if value is None or value < min_val:
-            await msg.reply_text(f"القيمة يجب أن تكون عددًا صحيحًا من {min_val} إلى 10000.")
+            await msg.reply_text(f"القيمة يجب أن تكون عددًا صحيحًا من {min_val} إلى {_MAX_SETTING_VALUE}.")
             return True
 
         await db.set_setting(key, str(value))
