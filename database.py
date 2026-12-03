@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 from datetime import datetime, timezone
 from pathlib import Path
+import secrets
 import sqlite3
 from typing import Any
 
@@ -114,6 +115,27 @@ class Database:
                 amount INTEGER NOT NULL,
                 created_at TEXT NOT NULL,
                 PRIMARY KEY(user_id, reward_date),
+                FOREIGN KEY(user_id) REFERENCES users(user_id)
+            );
+
+            CREATE TABLE IF NOT EXISTS gift_codes (
+                code TEXT PRIMARY KEY,
+                creator_id INTEGER NOT NULL,
+                points INTEGER NOT NULL CHECK(points > 0),
+                max_uses INTEGER NOT NULL CHECK(max_uses > 0),
+                used_count INTEGER NOT NULL DEFAULT 0 CHECK(used_count >= 0),
+                active INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY(creator_id) REFERENCES users(user_id)
+            );
+
+            CREATE TABLE IF NOT EXISTS gift_claims (
+                code TEXT NOT NULL,
+                user_id INTEGER NOT NULL,
+                points INTEGER NOT NULL,
+                claimed_at TEXT NOT NULL,
+                PRIMARY KEY(code, user_id),
+                FOREIGN KEY(code) REFERENCES gift_codes(code),
                 FOREIGN KEY(user_id) REFERENCES users(user_id)
             );
 
@@ -349,6 +371,96 @@ class Database:
             except Exception:
                 await db.rollback()
                 raise
+
+    async def create_gift_code(self, creator_id: int, points: int, max_uses: int) -> str:
+        if points <= 0 or max_uses <= 0:
+            raise ValueError("points and max_uses must be positive")
+        async with self.lock:
+            db = self._db()
+            await db.execute("BEGIN IMMEDIATE")
+            try:
+                now = utc_now()
+                for _ in range(10):
+                    code = secrets.token_urlsafe(6).replace("-", "").replace("_", "")[:8]
+                    if not code:
+                        continue
+                    cur = await db.execute("SELECT 1 FROM gift_codes WHERE code=?", (code,))
+                    if await cur.fetchone():
+                        continue
+                    await db.execute(
+                        "INSERT INTO gift_codes(code,creator_id,points,max_uses,used_count,active,created_at) "
+                        "VALUES(?,?,?,?,0,1,?)",
+                        (code, creator_id, points, max_uses, now),
+                    )
+                    await db.commit()
+                    return code
+                raise RuntimeError("Could not generate unique gift code")
+            except Exception:
+                await db.rollback()
+                raise
+
+    async def claim_gift_code(self, code: str, user_id: int) -> tuple[str, int, int]:
+        """Returns (status, claimed_points, current_balance)."""
+        normalized = (code or "").strip()
+        async with self.lock:
+            db = self._db()
+            await db.execute("BEGIN IMMEDIATE")
+            try:
+                cur_bal = await db.execute("SELECT balance FROM users WHERE user_id=?", (user_id,))
+                bal_row = await cur_bal.fetchone()
+                current_bal = int(bal_row[0]) if bal_row else 0
+
+                cur = await db.execute("SELECT * FROM gift_codes WHERE code=?", (normalized,))
+                gift = await cur.fetchone()
+                if not gift or int(gift["active"]) != 1:
+                    await db.rollback()
+                    return "invalid", 0, current_bal
+
+                if int(gift["used_count"]) >= int(gift["max_uses"]):
+                    await db.rollback()
+                    return "exhausted", 0, current_bal
+
+                already = await db.execute(
+                    "SELECT 1 FROM gift_claims WHERE code=? AND user_id=?",
+                    (normalized, user_id),
+                )
+                if await already.fetchone():
+                    await db.rollback()
+                    return "already_claimed", 0, current_bal
+
+                points = int(gift["points"])
+                now = utc_now()
+                await db.execute(
+                    "INSERT INTO gift_claims(code,user_id,points,claimed_at) VALUES(?,?,?,?)",
+                    (normalized, user_id, points, now),
+                )
+                await db.execute(
+                    "UPDATE gift_codes SET used_count = used_count + 1 WHERE code=?",
+                    (normalized,),
+                )
+                await db.execute(
+                    "UPDATE users SET balance = balance + ? WHERE user_id=?",
+                    (points, user_id),
+                )
+                await db.execute(
+                    "INSERT INTO transactions(user_id,amount,kind,ref_id,note,created_at) VALUES(?,?,?,?,?,?)",
+                    (user_id, points, "gift", normalized, f"هدية رابط ({normalized})", now),
+                )
+                cur_after = await db.execute("SELECT balance FROM users WHERE user_id=?", (user_id,))
+                after_row = await cur_after.fetchone()
+                new_balance = int(after_row[0]) if after_row else current_bal + points
+                await db.commit()
+                return "claimed", points, new_balance
+            except Exception:
+                await db.rollback()
+                raise
+
+    async def list_gift_codes(self, limit: int = 10) -> list[dict[str, Any]]:
+        cur = await self._db().execute(
+            "SELECT * FROM gift_codes ORDER BY rowid DESC LIMIT ?",
+            (limit,),
+        )
+        return [dict(r) for r in await cur.fetchall()]
 
     async def create_campaign(
         self,
