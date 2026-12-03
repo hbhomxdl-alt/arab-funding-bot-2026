@@ -12,6 +12,7 @@ from campaigns import user_is_member
 from database import Database
 from keyboards import main_menu
 from membership import build_membership_keyboard, check_user_memberships
+from security import is_positive_int
 
 logger = logging.getLogger(__name__)
 
@@ -30,9 +31,9 @@ def _get_admin_id(context: ContextTypes.DEFAULT_TYPE) -> int | None:
 
 
 def _get_contact_username(context: ContextTypes.DEFAULT_TYPE) -> str:
-    raw = str(context.application.bot_data.get("contact_username") or "").strip()
+    raw = str(context.application.bot_data.get("contact_username") or "@Habib75h6rf55").strip()
     if not raw:
-        return ""
+        return "@Habib75h6rf55"
     return raw if raw.startswith("@") else f"@{raw}"
 
 
@@ -78,7 +79,6 @@ async def check_and_notify_24h_leaves(
     context: ContextTypes.DEFAULT_TYPE,
     user_id: int,
 ) -> str:
-    """Check paid campaign claims within 24h; if user left, deduct only joined points and format notice."""
     list_recent_paid = getattr(db, "get_recent_paid_claims", None)
     clawback_fn = getattr(db, "clawback_join_reward", None)
     if not callable(list_recent_paid) or not callable(clawback_fn):
@@ -175,6 +175,22 @@ async def _gate(query, context: ContextTypes.DEFAULT_TYPE, user_id: int) -> bool
             await _safe_edit(query, msg, reply_markup=await build_membership_keyboard(db))
             return False
 
+        forced_list = await db.list_active_forced_campaigns(limit=15)
+        missing_forced: list[InlineKeyboardButton] = []
+        for fc in forced_list:
+            if int(fc["owner_id"]) == user_id:
+                continue
+            is_m = await user_is_member(context, fc["chat_id"], user_id)
+            if is_m is False:
+                missing_forced.append(
+                    InlineKeyboardButton(f"📢 {str(fc['chat_title'])[:28]}", url=fc["public_link"])
+                )
+        if missing_forced:
+            rows = [[btn] for btn in missing_forced]
+            rows.append([InlineKeyboardButton("✅ تحقق من الاشتراكات", callback_data="membership:check")])
+            await _safe_edit(query, "🔒 للمتابعة، يرجى الاشتراك في القنوات التالية:", reply_markup=InlineKeyboardMarkup(rows))
+            return False
+
     return True
 
 
@@ -188,6 +204,7 @@ async def membership_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
     user_id = query.from_user.id
     admin_id = _get_admin_id(context)
     is_admin = admin_id is not None and user_id == admin_id
+    labels = await db.get_button_labels()
 
     if await db.is_banned(user_id):
         await _safe_edit(query, "🚫 حسابك موقوف عن استخدام البوت.")
@@ -201,6 +218,22 @@ async def membership_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
         await _safe_edit(query, text, reply_markup=await build_membership_keyboard(db))
         return
 
+    forced_list = await db.list_active_forced_campaigns(limit=15)
+    missing_forced: list[InlineKeyboardButton] = []
+    for fc in forced_list:
+        if int(fc["owner_id"]) == user_id:
+            continue
+        is_m = await user_is_member(context, fc["chat_id"], user_id)
+        if is_m is False:
+            missing_forced.append(
+                InlineKeyboardButton(f"📢 {str(fc['chat_title'])[:28]}", url=fc["public_link"])
+            )
+    if missing_forced:
+        rows = [[btn] for btn in missing_forced]
+        rows.append([InlineKeyboardButton("✅ تحقق من الاشتراكات", callback_data="membership:check")])
+        await _safe_edit(query, "🔒 للمتابعة، يرجى الاشتراك في القنوات التالية:", reply_markup=InlineKeyboardMarkup(rows))
+        return
+
     await db.activate_referral(user_id)
     leave_notice = await check_and_notify_24h_leaves(db, context, user_id)
     prefix = f"{leave_notice}\n\n" if leave_notice else ""
@@ -208,7 +241,7 @@ async def membership_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
         query,
         f"{prefix}✅ تم التحقق من اشتراكك بنجاح.",
         parse_mode="Markdown",
-        reply_markup=main_menu(is_admin),
+        reply_markup=main_menu(is_admin, labels),
     )
 
 
@@ -223,16 +256,48 @@ async def user_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     data = query.data or ""
     admin_id = _get_admin_id(context)
     is_admin = admin_id is not None and user_id == admin_id
+    labels = await db.get_button_labels()
 
     if not await _gate(query, context, user_id):
         return
 
     leave_notice = await check_and_notify_24h_leaves(db, context, user_id)
-    back_home = InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ القائمة", callback_data="user:home")]])
+    back_home = InlineKeyboardMarkup([[InlineKeyboardButton("🏠 العودة إلى القائمة الرئيسية", callback_data="user:home")]])
 
     if data == "user:home":
-        home_text = f"{leave_notice}\n\n🏠 القائمة الرئيسية" if leave_notice else "🏠 القائمة الرئيسية"
-        await _safe_edit(query, home_text, parse_mode="Markdown", reply_markup=main_menu(is_admin))
+        home_text = f"{leave_notice}\n\n✨ **القائمة الرئيسية**" if leave_notice else "✨ **القائمة الرئيسية**"
+        await _safe_edit(query, home_text, parse_mode="Markdown", reply_markup=main_menu(is_admin, labels))
+        return
+
+    if data == "user:account":
+        user = await db.get_user(user_id)
+        if not user:
+            await _safe_edit(query, "تعذر العثور على بيانات حسابك.", reply_markup=back_home)
+            return
+        summary = await db.user_summary(user_id) or {}
+        debt = int(user.get("join_debt") or 0)
+        txs = await db.get_transactions(user_id, 50)
+        daily_cnt = sum(1 for t in txs if t.get("kind") == "daily")
+        transfer_cnt = sum(1 for t in txs if str(t.get("kind") or "").startswith("transfer_"))
+        spent_total = sum(abs(int(t.get("amount") or 0)) for t in txs if int(t.get("amount") or 0) < 0)
+
+        lines = [
+            "👤 **معلومات حسابك**\n",
+            f"🆔 الآيدي: `{user['user_id']}`",
+            f"💎 الرصيد الحالي: `{user['balance']}` نقطة",
+        ]
+        if debt > 0:
+            lines.append(f"🔻 سالب نقاط الانضمام: `-{debt}` نقطة")
+        lines.extend([
+            f"👥 الإحالات المفعّلة: `{int(summary.get('referrals') or 0)}`",
+            f"🎁 الهدايا اليومية المستلمة: `{daily_cnt}`",
+            f"💸 حركات التحويل: `{transfer_cnt}`",
+            f"📉 إجمالي النقاط المصروفة: `{spent_total}`",
+            f"📅 تاريخ الانضمام: `{str(user.get('created_at') or '')[:10]}`",
+        ])
+        if leave_notice:
+            lines = [leave_notice, "", *lines]
+        await _safe_edit(query, "\n".join(lines), parse_mode="Markdown", reply_markup=back_home)
         return
 
     if data == "user:wallet":
@@ -242,9 +307,9 @@ async def user_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
             return
         debt = int(user.get("join_debt") or 0)
         transactions = await db.get_transactions(user_id, 8)
-        lines = [f"💰 رصيدك: {user['balance']} نقطة"]
+        lines = [f"💎 رصيدك: `{user['balance']}` نقطة"]
         if debt > 0:
-            lines.append(f"🔻 سالب نقاط الانضمام المستحقة للخصم: -{debt} نقطة")
+            lines.append(f"🔻 سالب نقاط الانضمام المستحقة للخصم: `-{debt}` نقطة")
         lines.extend(["", "آخر الحركات:"])
         if not transactions:
             lines.append("لا توجد حركات حتى الآن.")
@@ -258,6 +323,66 @@ async def user_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         await _safe_edit(query, "\n".join(lines), parse_mode="Markdown", reply_markup=back_home)
         return
 
+    if data == "user:transfer":
+        t_min = await db.get_setting("transfer_min", "10")
+        t_max = await db.get_setting("transfer_max", "50000")
+        t_fee = await db.get_setting("transfer_fee", "5")
+        user = await db.get_user(user_id) or {}
+        bal = int(user.get("balance") or 0)
+        context.user_data["flow"] = "user_transfer_target"
+        context.user_data["flow_data"] = {}
+        await _safe_edit(
+            query,
+            "💸 **تحويل النقاط**\n\n"
+            f"💎 رصيدك الحالي: `{bal}` نقطة\n"
+            f"▫️ الحد الأدنى: `{t_min}` نقطة\n"
+            f"▫️ الحد الأقصى: `{t_max}` نقطة\n"
+            f"▫️ العمولة: `{t_fee}` نقطة\n\n"
+            "أرسل الآن **آيدي المستلم (User ID)** أو **معرفه (@username)**.\n"
+            "اكتب /cancel للإلغاء.",
+            parse_mode="Markdown",
+            reply_markup=back_home,
+        )
+        return
+
+    if data == "user:top":
+        top_rows = await db.top_participants(5)
+        rank_cfg = await db.get_rank_config()
+        medals = {"1": "🥇", "2": "🥈", "3": "🥉", "4": "4️⃣", "5": "5️⃣"}
+        lines = ["🏆 **أفضل المشتركين والمراكز الخمسة**\n"]
+        for idx in range(1, 6):
+            key = str(idx)
+            r_pts = rank_cfg[key]["points"]
+            r_inv = rank_cfg[key]["invites"]
+            if idx <= len(top_rows):
+                item = top_rows[idx - 1]
+                uname = f"@{item['username']}" if item.get("username") else str(item["user_id"])
+                lines.append(
+                    f"{medals[key]} المركز {idx}: `{item['user_id']}` ({uname}) — "
+                    f"دعوات: `{item['invites_count']}` | جائزة المركز: `{r_pts}` نقطة (شرط/دعوات: `{r_inv}`)"
+                )
+            else:
+                lines.append(f"{medals[key]} المركز {idx}: متاح — جائزة المركز: `{r_pts}` نقطة (دعوات: `{r_inv}`)")
+        await _safe_edit(query, "\n".join(lines), parse_mode="Markdown", reply_markup=back_home)
+        return
+
+    if data == "user:shop":
+        contact = _get_contact_username(context)
+        body = (
+            "🛒 **الشحن والإعلانات**\n\n"
+            "✨ اشحن رصيدك فورًا لتمويل قناتك أو مجموعتك أو طلب إعلان مميز:\n"
+            "• ⭐ **شحن نقاط في النجوم (Telegram Stars)**\n"
+            "• 🪙 **شحن نقاط في العملات الرقمية (Crypto)**\n"
+            "• 📣 **إعلانات مباشرة وتمويل سريع**\n\n"
+            f"لإتمام الشحن أو التمويل المباشر، تواصل مع مالك البوت: {contact}"
+        )
+        rows: list[list[InlineKeyboardButton]] = []
+        if contact:
+            rows.append([InlineKeyboardButton("💬 تواصل للشحن الآن", url=f"https://t.me/{contact.lstrip('@')}")])
+        rows.append([InlineKeyboardButton("🏠 العودة إلى القائمة الرئيسية", callback_data="user:home")])
+        await _safe_edit(query, body, parse_mode="Markdown", reply_markup=InlineKeyboardMarkup(rows))
+        return
+
     if data == "user:daily":
         raw_reward = await db.get_setting("daily_reward", str(_DEFAULT_DAILY_REWARD))
         reward = _parse_daily_reward(raw_reward)
@@ -267,11 +392,11 @@ async def user_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         debt_now = int(user_now.get("join_debt") or 0)
 
         if ok:
-            text = f"🎁 حصلت على {reward} نقاط. رصيدك الآن: {balance}."
+            text = f"🎁 حصلت على `{reward}` نقاط. رصيدك الآن: `{balance}` نقطة."
             if debt_now > 0:
-                text += f"\n🔻 لا يزال عليك سالب نقاط انضمام: -{debt_now} نقطة."
+                text += f"\n🔻 لا يزال عليك سالب نقاط انضمام: `-{debt_now}` نقطة."
         else:
-            text = f"استلمت هديتك اليومية من قبل. رصيدك الحالي: {balance}."
+            text = f"استلمت هديتك اليومية من قبل. رصيدك الحالي: `{balance}` نقطة."
 
         if leave_notice:
             text = f"{leave_notice}\n\n{text}"
@@ -287,54 +412,97 @@ async def user_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         inviter_reward = await db.get_setting("referral_inviter_reward", "10")
         new_reward = await db.get_setting("referral_new_user_reward", "5")
         text = (
-            f"👥 رابط دعوتك الخاص:\n{link}\n\n"
-            f"تحصل على {inviter_reward} نقطة عند تفعيل إحالة صديق، ويحصل صديقك على {new_reward} نقاط.\n"
-            f"عدد الإحالات المفعّلة: {referrals_count}"
+            "🤝 **ادعُ صديقاً**\n\n"
+            f"🔗 رابط دعوتك الخاص:\n`{link}`\n\n"
+            f"• مكافأتك لكل صديق يفعّل حسابه: `{inviter_reward}` نقطة\n"
+            f"• مكافأة صديقك عند الدخول: `{new_reward}` نقاط\n"
+            f"• عدد الأشخاص المدعوين عبر رابطك: `{referrals_count}`"
         )
         if leave_notice:
             text = f"{leave_notice}\n\n{text}"
         await _safe_edit(query, text, parse_mode="Markdown", reply_markup=back_home)
         return
 
-    if data == "user:contact":
-        contact = _get_contact_username(context)
-        contact_label = contact or "الإدارة"
-        rows: list[list[InlineKeyboardButton]] = []
-        if contact:
-            rows.append([InlineKeyboardButton("فتح التواصل", url=f"https://t.me/{contact.lstrip('@')}")])
-        rows.append([InlineKeyboardButton("⬅️ القائمة", callback_data="user:home")])
-        body = (
-            f"🛒 **الشحن والإعلانات**\n\n"
-            f"لطلب شحن النقاط أو تمويل قناة/مجموعة أو الإعلان المباشر، تواصل مع: {contact_label}\n\n"
-            "أرسل نوع الطلب ومعرفك في البوت وعدد النقاط أو الأعضاء المطلوب.\n\n"
-            "لا ترسل كلمات مرور أو رموز دخول لأي شخص."
-        )
-        if leave_notice:
-            body = f"{leave_notice}\n\n{body}"
-        await _safe_edit(
-            query,
-            body,
-            parse_mode="Markdown",
-            reply_markup=InlineKeyboardMarkup(rows),
-        )
-        return
 
-    if data == "user:help":
-        body = (
-            "ℹ️ **طريقة الاستخدام**\n\n"
-            "1. اشترك في القناة والمجموعة الخاصة بالبوت.\n"
-            "2. استلم الهدية اليومية.\n"
-            "3. شارك رابط الإحالة.\n"
-            "4. نفّذ المهام المعروضة لجمع النقاط.\n"
-            "5. أنشئ تمويلًا بعد امتلاك رصيد كافٍ.\n\n"
-            "مكافآت المهام لا تصرف فورًا؛ تُعلّق حتى إعادة التحقق لمدة 24 ساعة، وفي حال المغادرة قبل 24 ساعة تُخصم نقاط الانضمام فقط.\n"
-            "اكتب /stop لإيقاف رسائل الإذاعة الاختيارية."
-        )
-        if leave_notice:
-            body = f"{leave_notice}\n\n{body}"
-        await _safe_edit(
-            query,
-            body,
+async def handle_user_flow_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
+    if not update.effective_user or not update.effective_message or not update.effective_message.text:
+        return False
+
+    flow = context.user_data.get("flow")
+    if flow not in ("user_transfer_target", "user_transfer_amount"):
+        return False
+
+    msg = update.effective_message
+    text = msg.text.strip()
+    uid = update.effective_user.id
+    db: Database = context.application.bot_data["db"]
+
+    if flow == "user_transfer_target":
+        target_user: dict | None = None
+        if text.startswith("@"):
+            target_user = await db.get_user_by_username(text)
+        else:
+            parsed_id = is_positive_int(text, 10_000_000_000)
+            if parsed_id:
+                target_user = await db.get_user(parsed_id)
+
+        if not target_user:
+            await msg.reply_text("لم يتم العثور على مستخدم بهذا الآيدي أو المعرف في البوت. أرسل قيمة صحيحة أو /cancel.")
+            return True
+
+        if int(target_user["user_id"]) == uid:
+            await msg.reply_text("لا يمكنك التحويل لنفسك. أرسل آيدي أو معرف مستخدم آخر.")
+            return True
+
+        context.user_data["flow_data"] = {"receiver_id": int(target_user["user_id"])}
+        context.user_data["flow"] = "user_transfer_amount"
+        t_min = await db.get_setting("transfer_min", "10")
+        t_max = await db.get_setting("transfer_max", "50000")
+        t_fee = await db.get_setting("transfer_fee", "5")
+        await msg.reply_text(
+            f"أرسل الآن عدد النقاط المراد تحويلها إلى `{target_user['user_id']}`:\n"
+            f"(الحد الأدنى: `{t_min}` | الحد الأقصى: `{t_max}` | العمولة: `{t_fee}`)",
             parse_mode="Markdown",
-            reply_markup=back_home,
         )
+        return True
+
+    if flow == "user_transfer_amount":
+        t_min = max(1, int(await db.get_setting("transfer_min", "10") or "10"))
+        t_max = max(t_min, int(await db.get_setting("transfer_max", "50000") or "50000"))
+        t_fee = max(0, int(await db.get_setting("transfer_fee", "5") or "5"))
+
+        amount = is_positive_int(text, t_max)
+        if not amount or amount < t_min:
+            await msg.reply_text(f"أرسل رقمًا صحيحًا بين `{t_min}` و `{t_max}`.", parse_mode="Markdown")
+            return True
+
+        flow_data = context.user_data.get("flow_data") or {}
+        receiver_id = int(flow_data.get("receiver_id") or 0)
+        context.user_data.pop("flow", None)
+        context.user_data.pop("flow_data", None)
+
+        if receiver_id <= 0:
+            await msg.reply_text("انتهت جلسة التحويل، أعد المحاولة.")
+            return True
+
+        ok, status_msg, new_bal = await db.transfer_points(uid, receiver_id, amount, t_fee)
+        if not ok:
+            await msg.reply_text(f"❌ {status_msg}")
+            return True
+
+        await msg.reply_text(
+            f"✅ تم تحويل `{amount}` نقطة إلى `{receiver_id}` (العمولة: `{t_fee}` نقطة).\n"
+            f"💎 رصيدك المتبقي: `{new_bal}` نقطة.",
+            parse_mode="Markdown",
+        )
+        try:
+            await context.bot.send_message(
+                receiver_id,
+                f"💸 وصلك تحويل بقيمة `{amount}` نقطة من المستخدم `{uid}`.",
+                parse_mode="Markdown",
+            )
+        except Exception:
+            pass
+        return True
+
+    return False
