@@ -10,8 +10,8 @@ def main_menu(is_admin: bool = False) -> InlineKeyboardMarkup:
             InlineKeyboardButton("🎁 الهدية اليومية", callback_data="user:daily"),
         ],
         [
-            InlineKeyboardButton("📣 الحملات المتاحة", callback_data="campaigns:list"),
-            InlineKeyboardButton("➕ إنشاء حملة", callback_data="campaigns:create"),
+            InlineKeyboardButton("📣 التمويل المتاح", callback_data="campaigns:list"),
+            InlineKeyboardButton("➕ إنشاء تمويل", callback_data="campaigns:create"),
         ],
         [
             InlineKeyboardButton("👥 رابط الإحالة", callback_data="user:referral"),
@@ -30,7 +30,7 @@ def admin_menu() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([
         [
             InlineKeyboardButton("📊 الإحصائيات", callback_data="admin:stats"),
-            InlineKeyboardButton("📋 إدارة الحملات", callback_data="admin:campaigns"),
+            InlineKeyboardButton("📋 إدارة التمويل", callback_data="admin:campaigns"),
         ],
         [
             InlineKeyboardButton("👤 إدارة المستخدمين", callback_data="admin:users"),
