@@ -8,6 +8,7 @@ from telegram.ext import ContextTypes
 from database import Database
 from keyboards import main_menu
 from membership import build_membership_keyboard, check_user_memberships
+from user import check_and_notify_24h_leaves
 
 logger = logging.getLogger(__name__)
 
@@ -97,13 +98,16 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     if not is_admin:
         ok, _, api_error = await check_user_memberships(user.id, context, db)
         if not ok:
-            message = "🔒 للوصول إلى البوت، اشترك في القنوات والمجموعات التالية ثم اضغط زر التحقق."
+            message = "🔒 للوصول إلى البوت، اشترك في القنوات والمجموعات الخاصة بالبوت ثم اضغط زر التحقق."
             if api_error:
                 message += "\n\nتعذر التحقق من عضوية واحدة على الأقل؛ يرجى إبلاغ الإدارة بالتأكد من صلاحيات البوت."
             await msg.reply_text(message, reply_markup=await build_membership_keyboard(db))
             return
 
     await db.activate_referral(user.id)
+
+    leave_notice = await check_and_notify_24h_leaves(db, context, user.id)
+    leave_prefix = f"{leave_notice}\n\n" if leave_notice else ""
 
     gift_notice = ""
     if gift_code:
@@ -121,6 +125,7 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     display_name = user.first_name or "صديقي"
 
     welcome_text = (
+        f"{leave_prefix}"
         f"{gift_notice}"
         f"أهلًا بك عزيزي {display_name} 👋\n\n"
         "🚀 **بوت تمويل الأمير** — لتمويل القنوات والمجموعات وتبادل النقاط.\n\n"
