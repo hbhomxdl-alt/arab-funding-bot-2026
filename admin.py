@@ -128,6 +128,9 @@ def _settings_keyboard(maintenance: bool) -> InlineKeyboardMarkup:
             InlineKeyboardButton("🎟 روابط الهدايا للتوزيع", callback_data="admin:gifts"),
         ],
         [
+            InlineKeyboardButton("👥 متابعة الأعضاء (انضم/غادر/لم ينضم)", callback_data="admin:members_report"),
+        ],
+        [
             InlineKeyboardButton(
                 f"الصيانة: {'مفعّلة' if maintenance else 'متوقفة'} 🔄",
                 callback_data="admin:maintenance:toggle",
@@ -336,6 +339,49 @@ async def admin_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     if data == "admin:settings":
         _clear_admin_flow(context)
         await _render_settings_view(query, db)
+        return
+
+    if data == "admin:members_report":
+        _clear_admin_flow(context)
+        report = await db.members_participation_report(limit=6)
+        lines = [
+            "👥 **متابعة الأعضاء في القنوات والمجموعات**\n",
+            f"✅ منضمون: `{report['joined_count']}`",
+            f"🚪 غادروا: `{report['left_count']}`",
+            f"⏳ لم ينضموا بعد: `{report['not_joined_count']}`",
+            "\n**آخر المنضمين:**",
+        ]
+        if report["joined_items"]:
+            for r in report["joined_items"]:
+                uname = f"@{r['username']}" if r.get("username") else str(r["user_id"])
+                lines.append(f"• `{r['user_id']}` ({uname}) — {r['chat_title']} [{r['status']}]")
+        else:
+            lines.append("• لا يوجد بعد.")
+
+        lines.append("\n**آخر المغادرين:**")
+        if report["left_items"]:
+            for r in report["left_items"]:
+                uname = f"@{r['username']}" if r.get("username") else str(r["user_id"])
+                debt = int(r.get("join_debt") or 0)
+                debt_txt = f" | سالب: -{debt}" if debt > 0 else ""
+                lines.append(f"• `{r['user_id']}` ({uname}) — {r['chat_title']} ({r['points_val']} نقطة{debt_txt})")
+        else:
+            lines.append("• لا يوجد بعد.")
+
+        lines.append("\n**أعضاء لم ينضموا بعد:**")
+        if report["not_joined_items"]:
+            for r in report["not_joined_items"]:
+                uname = f"@{r['username']}" if r.get("username") else str(r["user_id"])
+                lines.append(f"• `{r['user_id']}` ({uname}) — {r.get('first_name') or 'بدون اسم'}")
+        else:
+            lines.append("• لا يوجد بعد.")
+
+        await _safe_edit_message(
+            query,
+            "\n".join(lines),
+            parse_mode="Markdown",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ إعدادات", callback_data="admin:settings")]]),
+        )
         return
 
     if data == "admin:gifts":
