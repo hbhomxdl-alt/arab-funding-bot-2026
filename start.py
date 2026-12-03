@@ -5,6 +5,7 @@ import logging
 from telegram import Update
 from telegram.ext import ContextTypes
 
+from campaigns import user_is_member
 from database import Database
 from keyboards import main_menu
 from membership import build_membership_keyboard, check_user_memberships
@@ -69,7 +70,7 @@ async def _get_user_balance(db: Database, user_id: int) -> str:
         except Exception:
             logger.debug("Could not fetch user balance for %s", user_id)
 
-    return "متاح في رصيدي"
+    return "0"
 
 
 async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -104,6 +105,22 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
             await msg.reply_text(message, reply_markup=await build_membership_keyboard(db))
             return
 
+        forced_list = await db.list_active_forced_campaigns(limit=15)
+        missing_forced = []
+        for fc in forced_list:
+            if int(fc["owner_id"]) == user.id:
+                continue
+            is_m = await user_is_member(context, fc["chat_id"], user.id)
+            if is_m is False:
+                missing_forced.append(fc)
+        if missing_forced:
+            from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+
+            rows = [[InlineKeyboardButton(f"📢 {str(fc['chat_title'])[:28]}", url=fc["public_link"])] for fc in missing_forced]
+            rows.append([InlineKeyboardButton("✅ تحقق من الاشتراكات", callback_data="membership:check")])
+            await msg.reply_text("🔒 للمتابعة، يرجى الاشتراك في القنوات التالية:", reply_markup=InlineKeyboardMarkup(rows))
+            return
+
     await db.activate_referral(user.id)
 
     leave_notice = await check_and_notify_24h_leaves(db, context, user.id)
@@ -123,25 +140,22 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
 
     balance_display = await _get_user_balance(db, user.id)
     display_name = user.first_name or "صديقي"
+    labels = await db.get_button_labels()
 
     welcome_text = (
         f"{leave_prefix}"
         f"{gift_notice}"
         f"أهلًا بك عزيزي {display_name} 👋\n\n"
         "🚀 **بوت تمويل الأمير** — لتمويل القنوات والمجموعات وتبادل النقاط.\n\n"
-        "💡 **طرق جمع النقاط:**\n"
-        "• تنفيذ مهام التمويل المتاحة والانضمام للقنوات والمجموعات.\n"
-        "• استلام الهدية اليومية.\n"
-        "• مشاركة رابط الإحالة الخاص بك.\n\n"
         f"🆔 الـ ID الخاص بك: `{user.id}`\n"
-        f"💰 رصيدك الحالي: `{balance_display}`\n\n"
+        f"💎 رصيدك الحالي: `{balance_display}` نقطة\n\n"
         "اختر الخدمة المطلوبة من القائمة:"
     )
 
     await msg.reply_text(
         welcome_text,
         parse_mode="Markdown",
-        reply_markup=main_menu(is_admin),
+        reply_markup=main_menu(is_admin, labels),
     )
 
 
