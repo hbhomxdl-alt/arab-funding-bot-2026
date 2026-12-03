@@ -27,6 +27,7 @@ _SETTING_KEYS = {
     "daily_reward",
     "referral_inviter_reward",
     "referral_new_user_reward",
+    "default_campaign_reward",
 }
 
 _USER_ACTIONS = {"add", "deduct", "gift", "info", "ban", "unban"}
@@ -117,9 +118,10 @@ def _settings_keyboard(maintenance: bool) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([
         [
             InlineKeyboardButton("تعديل الهدية اليومية", callback_data="admin:setting:daily_reward"),
-            InlineKeyboardButton("تعديل مكافأة الداعي", callback_data="admin:setting:referral_inviter_reward"),
+            InlineKeyboardButton("تحديد نقاط كل عضو", callback_data="admin:setting:default_campaign_reward"),
         ],
         [
+            InlineKeyboardButton("تعديل مكافأة الداعي", callback_data="admin:setting:referral_inviter_reward"),
             InlineKeyboardButton("تعديل مكافأة المدعو", callback_data="admin:setting:referral_new_user_reward"),
         ],
         [
@@ -143,6 +145,7 @@ def _settings_keyboard(maintenance: bool) -> InlineKeyboardMarkup:
 
 async def _render_settings_view(query, db: Database) -> None:
     daily = await db.get_setting("daily_reward", "5")
+    campaign_reward = await db.get_setting("default_campaign_reward", "20")
     inviter = await db.get_setting("referral_inviter_reward", "10")
     new_user = await db.get_setting("referral_new_user_reward", "5")
     maintenance = (await db.get_setting("maintenance", "0")) == "1"
@@ -151,6 +154,7 @@ async def _render_settings_view(query, db: Database) -> None:
     text = (
         "⚙️ **إعدادات البوت**\n\n"
         f"الهدية اليومية: {daily}\n"
+        f"نقاط كل عضو (التمويل): {campaign_reward}\n"
         f"مكافأة الداعي: {inviter}\n"
         f"مكافأة المدعو: {new_user}\n"
         f"وضع الصيانة: {'مفعّل' if maintenance else 'متوقف'}\n"
@@ -373,7 +377,12 @@ async def admin_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         _clear_admin_flow(context)
         context.user_data["flow"] = "admin_setting_value"
         context.user_data["setting_key"] = key
-        await _safe_edit_message(query, "أرسل القيمة الجديدة كعدد صحيح من 0 إلى 10000.")
+        prompt = (
+            "أرسل قيمة نقاط كل عضو الافتراضية (عدد صحيح من 1 إلى 10000)."
+            if key == "default_campaign_reward"
+            else "أرسل القيمة الجديدة كعدد صحيح من 0 إلى 10000."
+        )
+        await _safe_edit_message(query, prompt)
         return
 
     if data == "admin:maintenance:toggle":
@@ -564,14 +573,15 @@ async def handle_admin_message(update: Update, context: ContextTypes.DEFAULT_TYP
         return True
 
     if flow == "admin_setting_value":
-        value = _parse_setting_value(text)
-        if value is None:
-            await msg.reply_text("القيمة يجب أن تكون عددًا صحيحًا من 0 إلى 10000.")
-            return True
-
         key = context.user_data.get("setting_key")
         if key not in _SETTING_KEYS:
             _clear_admin_flow(context)
+            return True
+
+        min_val = 1 if key == "default_campaign_reward" else 0
+        value = _parse_setting_value(text)
+        if value is None or value < min_val:
+            await msg.reply_text(f"القيمة يجب أن تكون عددًا صحيحًا من {min_val} إلى 10000.")
             return True
 
         await db.set_setting(key, str(value))
