@@ -23,6 +23,8 @@ _ADMIN_FLOWS = {
     "admin_gift_uses",
     "admin_rank_value",
     "admin_label_value",
+    "admin_worker_max_limit",
+    "admin_worker_schedule_campaign",
 }
 
 _SETTING_KEYS = {
@@ -72,6 +74,7 @@ _MAX_ADMIN_POINTS = 1_000_000
 _MAX_SETTING_VALUE = 100_000
 _MAX_GIFT_POINTS = 1_000_000
 _MAX_GIFT_USES = 100_000
+_MAX_FAKE_ACCOUNTS_LIMIT = 30_000
 
 
 def _get_admin_id(context: ContextTypes.DEFAULT_TYPE) -> int | None:
@@ -156,6 +159,9 @@ def _settings_keyboard(maintenance: bool) -> InlineKeyboardMarkup:
             InlineKeyboardButton("🏆 المراكز الـ 5 والدعوات", callback_data="admin:ranks_menu"),
         ],
         [
+            InlineKeyboardButton("🤖 الحسابات المجدولة ودرع الحماية", callback_data="admin:workers_menu"),
+        ],
+        [
             InlineKeyboardButton("✏️ تعديل أسماء الأزرار", callback_data="admin:labels_menu"),
         ],
         [
@@ -180,6 +186,38 @@ def _settings_keyboard(maintenance: bool) -> InlineKeyboardMarkup:
     ])
 
 
+async def _render_workers_menu(query, db: Database) -> None:
+    stats = await db.worker_stats()
+    auto_enabled = (await db.get_setting("fake_accounts_auto_enabled", "0")) == "1"
+
+    text = (
+        "🤖 **إعدادات الحسابات المجدولة ودرع الحماية**\n\n"
+        f"• حالة التشغيل التلقائي: {'مفعّل ✅' if auto_enabled else 'متوقف ⏸'}\n"
+        f"• الحد الأقصى المسموح في الإعدادات: `{stats['max_limit']}` (حتى 30,000)\n"
+        f"• الحسابات المربوطة / النشطة: `{stats['total_workers']}` / `{stats['active_workers']}`\n"
+        f"• حسابات بدرع حماية مفعّل: `{stats['shielded_workers']}`\n"
+        f"• مهام مجدولة / منضمة حاليًا / غادرت: `{stats['scheduled_joins']}` / `{stats['active_stays']}` / `{stats['completed_leaves']}`\n"
+        "• مدة البقاء قبل المغادرة التلقائية: `24 - 48` ساعة مع التفاعل على آخر منشور."
+    )
+    markup = InlineKeyboardMarkup([
+        [
+            InlineKeyboardButton(
+                f"التشغيل: {'إيقاف ⏸' if auto_enabled else 'تفعيل ▶️'}",
+                callback_data="admin:workers:toggle_auto",
+            ),
+            InlineKeyboardButton("🎯 ضبط الحد (حتى 30000)", callback_data="admin:workers:set_limit"),
+        ],
+        [
+            InlineKeyboardButton("📌 جدولة حملة بالعدد المطلوب", callback_data="admin:workers:schedule_campaign"),
+        ],
+        [
+            InlineKeyboardButton("🔄 تحديث", callback_data="admin:workers_menu"),
+            InlineKeyboardButton("⬅️ إعدادات", callback_data="admin:settings"),
+        ],
+    ])
+    await _safe_edit_message(query, text, parse_mode="Markdown", reply_markup=markup)
+
+
 async def _render_settings_view(query, db: Database) -> None:
     daily = await db.get_setting("daily_reward", "5")
     campaign_reward = await db.get_setting("default_campaign_reward", "20")
@@ -192,6 +230,7 @@ async def _render_settings_view(query, db: Database) -> None:
     t_fee = await db.get_setting("transfer_fee", "5")
     maintenance = (await db.get_setting("maintenance", "0")) == "1"
     chats = await db.get_required_chats()
+    w_stats = await db.worker_stats()
 
     text = (
         "⚙️ **إعدادات البوت**\n\n"
@@ -201,6 +240,7 @@ async def _render_settings_view(query, db: Database) -> None:
         f"• نقاط التمويل الافتراضية: `{campaign_reward}`\n"
         f"• مكافأة الداعي / المدعو: `{inviter}` / `{new_user}`\n"
         f"• التحويل (أدنى/أقصى/عمولة): `{t_min}` / `{t_max}` / `{t_fee}`\n"
+        f"• حد الحسابات المجدولة: `{w_stats['max_limit']}` (مربوط: `{w_stats['total_workers']}`)\n"
         f"• وضع الصيانة: {'مفعّل' if maintenance else 'متوقف'}\n"
         f"• اشتراكات إجبارية مفعّلة: `{len(chats)}`"
     )
@@ -224,6 +264,38 @@ async def admin_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             "🛠 **لوحة تحكم المدير**\nاختر القسم:",
             parse_mode="Markdown",
             reply_markup=admin_menu(labels),
+        )
+        return
+
+    if data == "admin:workers_menu":
+        _clear_admin_flow(context)
+        await _render_workers_menu(query, db)
+        return
+
+    if data == "admin:workers:toggle_auto":
+        _clear_admin_flow(context)
+        current = await db.get_setting("fake_accounts_auto_enabled", "0")
+        new_val = "0" if current == "1" else "1"
+        await db.set_setting("fake_accounts_auto_enabled", new_val)
+        await db.add_admin_log(actor_id, "workers_auto_toggle", new_val)
+        await _render_workers_menu(query, db)
+        return
+
+    if data == "admin:workers:set_limit":
+        _clear_admin_flow(context)
+        context.user_data["flow"] = "admin_worker_max_limit"
+        await _safe_edit_message(
+            query,
+            f"أرسل الحد الأقصى المطلوب للحسابات (رقم صحيح من 0 إلى {_MAX_FAKE_ACCOUNTS_LIMIT}).\nاكتب /cancel للإلغاء.",
+        )
+        return
+
+    if data == "admin:workers:schedule_campaign":
+        _clear_admin_flow(context)
+        context.user_data["flow"] = "admin_worker_schedule_campaign"
+        await _safe_edit_message(
+            query,
+            "أرسل رقم الحملة (Campaign ID) لجدولة حسابات مطابقة لعدد الأعضاء المطلوب في الحملة فقط.\nاكتب /cancel للإلغاء.",
         )
         return
 
@@ -576,6 +648,37 @@ async def handle_admin_message(update: Update, context: ContextTypes.DEFAULT_TYP
     text = update.effective_message.text.strip() if update.effective_message.text else ""
     db: Database = context.application.bot_data["db"]
     msg = update.effective_message
+
+    if flow == "admin_worker_max_limit":
+        cleaned = text.strip()
+        val = 0 if cleaned == "0" else is_positive_int(cleaned, _MAX_FAKE_ACCOUNTS_LIMIT)
+        if val is None:
+            await msg.reply_text(f"أرسل رقمًا صحيحًا من 0 إلى {_MAX_FAKE_ACCOUNTS_LIMIT}.")
+            return True
+        saved = await db.set_fake_accounts_max_limit(val)
+        await db.add_admin_log(admin_id, "workers_max_limit", str(saved))
+        _clear_admin_flow(context)
+        await msg.reply_text(f"✅ تم تحديث الحد الأقصى للحسابات إلى: {saved}")
+        return True
+
+    if flow == "admin_worker_schedule_campaign":
+        camp_id = is_positive_int(text, 100_000_000)
+        if not camp_id:
+            await msg.reply_text("أرسل رقم حملة صحيحًا موجبًا.")
+            return True
+        camp = await db.get_campaign(camp_id)
+        if not camp:
+            await msg.reply_text("لم يتم العثور على حملة بهذا الرقم.")
+            return True
+        scheduled, target = await db.schedule_campaign_workers(camp_id)
+        await db.add_admin_log(admin_id, "workers_schedule_campaign", f"camp={camp_id}, scheduled={scheduled}/{target}")
+        _clear_admin_flow(context)
+        await msg.reply_text(
+            f"✅ تمت جدولة `{scheduled}` حسابًا من أصل `{target}` مطلوبين للحملة #{camp_id}.\n"
+            f"سيتم الانضمام والتفاعل على آخر منشور ثم المغادرة تلقائيًا خلال 24 - 48 ساعة.",
+            parse_mode="Markdown",
+        )
+        return True
 
     if flow == "admin_rank_value":
         val = _parse_setting_value(text)
