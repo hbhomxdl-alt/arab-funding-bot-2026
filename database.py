@@ -1,18 +1,32 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
+import random
 import secrets
 import sqlite3
 from typing import Any
+import uuid
 
 import aiosqlite
 
 
 def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def _parse_iso(ts: str | None) -> datetime | None:
+    if not ts:
+        return None
+    try:
+        dt = datetime.fromisoformat(ts)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt
+    except ValueError:
+        return None
 
 
 class Database:
@@ -177,6 +191,47 @@ class Database:
                 banned_at TEXT NOT NULL,
                 FOREIGN KEY(user_id) REFERENCES users(user_id)
             );
+
+            -- جدول الحسابات المربوطة ودرع الحماية الخاص بكل حساب
+            CREATE TABLE IF NOT EXISTS worker_accounts (
+                worker_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                client_tag TEXT NOT NULL UNIQUE,
+                label TEXT NOT NULL,
+                session_path TEXT NOT NULL,
+                api_id INTEGER NOT NULL,
+                api_hash TEXT NOT NULL,
+                proxy_json TEXT,
+                device_model TEXT NOT NULL DEFAULT 'Samsung SM-J260F',
+                system_version TEXT NOT NULL DEFAULT 'Android 8.1.0',
+                app_version TEXT NOT NULL DEFAULT '10.14.5',
+                shield_enabled INTEGER NOT NULL DEFAULT 1,
+                status TEXT NOT NULL DEFAULT 'active',
+                cooldown_until TEXT,
+                last_used_at TEXT,
+                last_error TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_worker_status ON worker_accounts(status, last_used_at);
+
+            -- جدول جدولة الانضمام والتفاعل والمغادرة (24-48 ساعة) لكل حملة
+            CREATE TABLE IF NOT EXISTS campaign_worker_assignments (
+                assignment_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                campaign_id INTEGER NOT NULL,
+                worker_id INTEGER NOT NULL,
+                status TEXT NOT NULL DEFAULT 'scheduled',
+                react_emoji TEXT NOT NULL DEFAULT '👍',
+                scheduled_for TEXT NOT NULL,
+                joined_at TEXT,
+                reacted_at TEXT,
+                leave_at TEXT,
+                left_at TEXT,
+                last_error TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL,
+                UNIQUE(campaign_id, worker_id),
+                FOREIGN KEY(campaign_id) REFERENCES campaigns(campaign_id),
+                FOREIGN KEY(worker_id) REFERENCES worker_accounts(worker_id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_worker_assign_status ON campaign_worker_assignments(status, scheduled_for, leave_at);
             """
         )
         await self._ensure_column("users", "join_debt", "join_debt INTEGER NOT NULL DEFAULT 0 CHECK(join_debt >= 0)")
@@ -216,10 +271,303 @@ class Database:
             "rank_config": json.dumps(default_ranks, ensure_ascii=False),
             "button_labels": json.dumps(default_labels, ensure_ascii=False),
             "maintenance": "0",
+            "fake_accounts_max_limit": "30000",
+            "fake_accounts_auto_enabled": "0",
+            "fake_stay_min_hours": "24",
+            "fake_stay_max_hours": "48",
         }
         for key, value in defaults.items():
             await db.execute("INSERT OR IGNORE INTO settings(key, value) VALUES(?, ?)", (key, value))
         await db.commit()
+
+    # ================= إعدادات الحسابات المجدولة ودرع الحماية =================
+
+    async def get_fake_accounts_max_limit(self) -> int:
+        raw = await self.get_setting("fake_accounts_max_limit", "30000")
+        try:
+            val = int(raw)
+        except (TypeError, ValueError):
+            val = 30000
+        return max(0, min(30000, val))
+
+    async def set_fake_accounts_max_limit(self, limit: int) -> int:
+        clamped = max(0, min(30000, int(limit)))
+        await self.set_setting("fake_accounts_max_limit", str(clamped))
+        return clamped
+
+    async def add_worker_account(
+        self,
+        label: str,
+        session_path: str,
+        api_id: int,
+        api_hash: str,
+        proxy: Any | None = None,
+        device_model: str = "Samsung SM-J260F",
+        system_version: str = "Android 8.1.0",
+        app_version: str = "10.14.5",
+        shield_enabled: bool = True,
+    ) -> tuple[bool, str, int | None]:
+        """إضافة حساب مع توليد معرّف تتبّع مستقل (client_tag) ودرع حماية خاص به."""
+        max_limit = await self.get_fake_accounts_max_limit()
+        async with self.lock:
+            db = self._db()
+            await db.execute("BEGIN IMMEDIATE")
+            try:
+                cur = await db.execute("SELECT COUNT(*) FROM worker_accounts")
+                row = await cur.fetchone()
+                current_count = int(row[0] or 0) if row else 0
+                if current_count >= max_limit:
+                    await db.rollback()
+                    return False, f"تم الوصول للحد الأقصى المحدد في الإعدادات ({max_limit}).", None
+
+                tag = f"acc_{uuid.uuid4().hex[:12]}"
+                proxy_str = json.dumps(proxy, ensure_ascii=False) if proxy is not None else None
+                now = utc_now()
+                ins = await db.execute(
+                    """
+                    INSERT INTO worker_accounts(
+                        client_tag, label, session_path, api_id, api_hash, proxy_json,
+                        device_model, system_version, app_version, shield_enabled,
+                        status, created_at
+                    ) VALUES(?,?,?,?,?,?,?,?,?,?,'active',?)
+                    """,
+                    (
+                        tag,
+                        label.strip() or tag,
+                        session_path.strip(),
+                        int(api_id),
+                        api_hash.strip(),
+                        proxy_str,
+                        device_model.strip() or "Samsung SM-J260F",
+                        system_version.strip() or "Android 8.1.0",
+                        app_version.strip() or "10.14.5",
+                        1 if shield_enabled else 0,
+                        now,
+                    ),
+                )
+                worker_id = int(ins.lastrowid)
+                await db.commit()
+                return True, f"تمت إضافة الحساب بمعرّف ({tag}).", worker_id
+            except Exception as e:
+                await db.rollback()
+                return False, f"تعذر إضافة الحساب: {e}", None
+
+    async def set_worker_shield(self, worker_id: int, enabled: bool) -> bool:
+        async with self.lock:
+            cur = await self._db().execute(
+                "UPDATE worker_accounts SET shield_enabled=? WHERE worker_id=?",
+                (1 if enabled else 0, worker_id),
+            )
+            await self._db().commit()
+            return cur.rowcount > 0
+
+    async def set_worker_status(
+        self,
+        worker_id: int,
+        status: str,
+        cooldown_seconds: int = 0,
+        error_msg: str = "",
+    ) -> None:
+        cooldown_iso: str | None = None
+        if cooldown_seconds > 0:
+            cooldown_iso = (datetime.now(timezone.utc) + timedelta(seconds=cooldown_seconds)).isoformat(timespec="seconds")
+        async with self.lock:
+            await self._db().execute(
+                """
+                UPDATE worker_accounts
+                SET status=?, cooldown_until=?, last_error=?, last_used_at=?
+                WHERE worker_id=?
+                """,
+                (status, cooldown_iso, error_msg[:300], utc_now(), worker_id),
+            )
+            await self._db().commit()
+
+    async def worker_stats(self) -> dict[str, int]:
+        db = self._db()
+
+        async def scalar(q: str, params: tuple[Any, ...] = ()) -> int:
+            cur = await db.execute(q, params)
+            row = await cur.fetchone()
+            return int(row[0] or 0) if row else 0
+
+        return {
+            "total_workers": await scalar("SELECT COUNT(*) FROM worker_accounts"),
+            "active_workers": await scalar("SELECT COUNT(*) FROM worker_accounts WHERE status='active'"),
+            "shielded_workers": await scalar("SELECT COUNT(*) FROM worker_accounts WHERE shield_enabled=1"),
+            "max_limit": await self.get_fake_accounts_max_limit(),
+            "scheduled_joins": await scalar("SELECT COUNT(*) FROM campaign_worker_assignments WHERE status='scheduled'"),
+            "active_stays": await scalar("SELECT COUNT(*) FROM campaign_worker_assignments WHERE status='joined'"),
+            "completed_leaves": await scalar("SELECT COUNT(*) FROM campaign_worker_assignments WHERE status='left'"),
+        }
+
+    async def schedule_campaign_workers(
+        self,
+        campaign_id: int,
+        react_emoji: str = "👍",
+        min_start_delay_sec: int = 15,
+        max_start_delay_sec: int = 45,
+    ) -> tuple[int, int]:
+        """
+        يُجدول عددًا مطابقًا لـ target_members (مثلاً 30 فقط) من الحسابات المتاحة
+        مع فاصل زمني عشوائي بين كل حساب لتخفيف الشك.
+        يرجع: (عدد المهام المجدولة فعليًا, العدد المطلوب في الحملة)
+        """
+        async with self.lock:
+            db = self._db()
+            await db.execute("BEGIN IMMEDIATE")
+            try:
+                ccur = await db.execute(
+                    "SELECT campaign_id, target_members, status FROM campaigns WHERE campaign_id=?",
+                    (campaign_id,),
+                )
+                camp = await ccur.fetchone()
+                if not camp or str(camp["status"]) != "active":
+                    await db.rollback()
+                    return 0, 0
+
+                target = int(camp["target_members"])
+                ecur = await db.execute(
+                    "SELECT COUNT(*) FROM campaign_worker_assignments WHERE campaign_id=? AND status != 'failed'",
+                    (campaign_id,),
+                )
+                erow = await ecur.fetchone()
+                already_assigned = int(erow[0] or 0) if erow else 0
+                needed = max(0, target - already_assigned)
+                if needed == 0:
+                    await db.commit()
+                    return 0, target
+
+                now_dt = datetime.now(timezone.utc)
+                now_iso = now_dt.isoformat(timespec="seconds")
+
+                wcur = await db.execute(
+                    """
+                    SELECT worker_id FROM worker_accounts
+                    WHERE status = 'active'
+                      AND (cooldown_until IS NULL OR cooldown_until <= ?)
+                      AND worker_id NOT IN (
+                          SELECT worker_id FROM campaign_worker_assignments WHERE campaign_id = ?
+                      )
+                    ORDER BY COALESCE(last_used_at, '') ASC, worker_id ASC
+                    LIMIT ?
+                    """,
+                    (now_iso, campaign_id, needed),
+                )
+                workers = [int(r["worker_id"]) for r in await wcur.fetchall()]
+
+                scheduled = 0
+                cursor_dt = now_dt
+                for wid in workers:
+                    step = random.randint(max(5, min_start_delay_sec), max(min_start_delay_sec + 5, max_start_delay_sec))
+                    cursor_dt = cursor_dt + timedelta(seconds=step)
+                    await db.execute(
+                        """
+                        INSERT INTO campaign_worker_assignments(
+                            campaign_id, worker_id, status, react_emoji, scheduled_for, created_at
+                        ) VALUES(?,?,'scheduled',?,?,?)
+                        """,
+                        (campaign_id, wid, react_emoji, cursor_dt.isoformat(timespec="seconds"), now_iso),
+                    )
+                    scheduled += 1
+
+                await db.commit()
+                return scheduled, target
+            except Exception:
+                await db.rollback()
+                raise
+
+    async def get_due_worker_joins(self, limit: int = 10) -> list[dict[str, Any]]:
+        now_iso = utc_now()
+        cur = await self._db().execute(
+            """
+            SELECT a.*, c.chat_id, c.public_link, c.status AS campaign_status,
+                   w.client_tag, w.label, w.session_path, w.api_id, w.api_hash,
+                   w.proxy_json, w.device_model, w.system_version, w.app_version, w.shield_enabled
+            FROM campaign_worker_assignments a
+            JOIN campaigns c ON c.campaign_id = a.campaign_id
+            JOIN worker_accounts w ON w.worker_id = a.worker_id
+            WHERE a.status = 'scheduled'
+              AND a.scheduled_for <= ?
+              AND c.status = 'active'
+              AND w.status = 'active'
+              AND (w.cooldown_until IS NULL OR w.cooldown_until <= ?)
+            ORDER BY a.scheduled_for ASC
+            LIMIT ?
+            """,
+            (now_iso, now_iso, limit),
+        )
+        return [dict(r) for r in await cur.fetchall()]
+
+    async def mark_worker_joined(self, assignment_id: int, worker_id: int) -> None:
+        now_dt = datetime.now(timezone.utc)
+        now_iso = now_dt.isoformat(timespec="seconds")
+        stay_hours = random.uniform(24.0, 48.0)
+        leave_iso = (now_dt + timedelta(hours=stay_hours)).isoformat(timespec="seconds")
+        react_iso = (now_dt + timedelta(seconds=random.randint(15, 60))).isoformat(timespec="seconds")
+
+        async with self.lock:
+            db = self._db()
+            await db.execute("BEGIN IMMEDIATE")
+            try:
+                await db.execute(
+                    """
+                    UPDATE campaign_worker_assignments
+                    SET status='joined', joined_at=?, reacted_at=?, leave_at=?
+                    WHERE assignment_id=?
+                    """,
+                    (now_iso, react_iso, leave_iso, assignment_id),
+                )
+                await db.execute(
+                    "UPDATE worker_accounts SET last_used_at=?, last_error='' WHERE worker_id=?",
+                    (now_iso, worker_id),
+                )
+                await db.commit()
+            except Exception:
+                await db.rollback()
+                raise
+
+    async def get_due_worker_leaves(self, limit: int = 10) -> list[dict[str, Any]]:
+        now_iso = utc_now()
+        cur = await self._db().execute(
+            """
+            SELECT a.*, c.chat_id, c.public_link,
+                   w.client_tag, w.label, w.session_path, w.api_id, w.api_hash,
+                   w.proxy_json, w.device_model, w.system_version, w.app_version, w.shield_enabled
+            FROM campaign_worker_assignments a
+            JOIN campaigns c ON c.campaign_id = a.campaign_id
+            JOIN worker_accounts w ON w.worker_id = a.worker_id
+            WHERE a.status = 'joined'
+              AND a.leave_at IS NOT NULL
+              AND a.leave_at <= ?
+              AND w.status = 'active'
+              AND (w.cooldown_until IS NULL OR w.cooldown_until <= ?)
+            ORDER BY a.leave_at ASC
+            LIMIT ?
+            """,
+            (now_iso, now_iso, limit),
+        )
+        return [dict(r) for r in await cur.fetchall()]
+
+    async def mark_worker_left(self, assignment_id: int, worker_id: int) -> None:
+        now_iso = utc_now()
+        async with self.lock:
+            db = self._db()
+            await db.execute("BEGIN IMMEDIATE")
+            try:
+                await db.execute(
+                    "UPDATE campaign_worker_assignments SET status='left', left_at=? WHERE assignment_id=?",
+                    (now_iso, assignment_id),
+                )
+                await db.execute(
+                    "UPDATE worker_accounts SET last_used_at=? WHERE worker_id=?",
+                    (now_iso, worker_id),
+                )
+                await db.commit()
+            except Exception:
+                await db.rollback()
+                raise
+
+    # ================= بقية الدوال الأصلية =================
 
     async def get_button_labels(self) -> dict[str, str]:
         defaults = {
