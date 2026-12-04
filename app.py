@@ -1,8 +1,12 @@
 from __future__ import annotations
 
+import asyncio
+import json
 import logging
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
+import random
+from typing import Any
 
 from telegram import BotCommand, Update
 from telegram.ext import (
@@ -28,7 +32,131 @@ logger = logging.getLogger(__name__)
 _DEFAULT_RATE_LIMIT_MAX_EVENTS = 6
 _DEFAULT_RATE_LIMIT_PERIOD_SECONDS = 10
 _CLAIM_CHECK_INTERVAL_SECONDS = 300
+_WORKER_JOIN_INTERVAL_SECONDS = 25
+_WORKER_LEAVE_INTERVAL_SECONDS = 45
 _BACKUP_INTERVAL_SECONDS = 24 * 60 * 60
+
+
+class TelethonWorkerShield:
+    """طبقة حماية لحسابات Telethon: تثبيت هوية الجهاز، تأخير عشوائي، ومعالجة القيود."""
+
+    def __init__(self, worker_row: dict[str, Any]):
+        self.row = worker_row
+        self.client = None
+
+    async def __aenter__(self):
+        try:
+            from telethon import TelegramClient
+        except ImportError as exc:
+            raise RuntimeError("مكتبة telethon غير مثبتة. ثبّتها عبر: pip install telethon") from exc
+
+        proxy_cfg = None
+        raw_proxy = self.row.get("proxy_json")
+        if raw_proxy:
+            try:
+                parsed = json.loads(raw_proxy)
+                if isinstance(parsed, (list, tuple)) and len(parsed) >= 3:
+                    proxy_cfg = tuple(parsed)
+            except Exception:
+                proxy_cfg = None
+
+        self.client = TelegramClient(
+            session=str(self.row["session_path"]),
+            api_id=int(self.row["api_id"]),
+            api_hash=str(self.row["api_hash"]),
+            proxy=proxy_cfg,
+            device_model=str(self.row.get("device_model") or "Samsung SM-J260F"),
+            system_version=str(self.row.get("system_version") or "Android 8.1.0"),
+            app_version=str(self.row.get("app_version") or "10.14.5"),
+        )
+        await self.client.connect()
+        if not await self.client.is_user_authorized():
+            raise PermissionError("الجلسة غير مسجلة دخول")
+
+        # تأخير عشوائي بسيط لتخفيف الشك
+        delay = random.uniform(4.0, 11.0) if int(self.row.get("shield_enabled", 1)) == 1 else random.uniform(1.0, 3.0)
+        await asyncio.sleep(delay)
+        return self
+
+    async def __aexit__(self, exc_type, exc, tb):
+        if self.client is not None:
+            try:
+                await asyncio.sleep(random.uniform(2.0, 6.0))
+                await self.client.disconnect()
+            except Exception:
+                pass
+
+    @staticmethod
+    def _resolve_target(row: dict[str, Any]) -> Any:
+        link = str(row.get("public_link") or "").strip()
+        chat_id = str(row.get("chat_id") or "").strip()
+        if link:
+            return link
+        if chat_id.lstrip("-").isdigit():
+            return int(chat_id)
+        return chat_id
+
+    async def join_and_react_last_post(self, emoticon: str = "👍") -> tuple[str, int, str]:
+        """يرجع: (النتيجة, مدة الانتظار بالثواني إن وجدت, رسالة الخطأ)"""
+        from telethon.errors import (
+            AuthKeyUnregisteredError,
+            ChannelPrivateError,
+            FloodWaitError,
+            UserBannedInChannelError,
+            UserDeactivatedBanError,
+        )
+        from telethon.tl.functions.channels import JoinChannelRequest
+        from telethon.tl.functions.messages import SendReactionRequest
+        from telethon.tl.types import ReactionEmoji
+
+        target = self._resolve_target(self.row)
+        try:
+            await self.client(JoinChannelRequest(target))
+            await asyncio.sleep(random.uniform(3.0, 8.0))
+
+            messages = await self.client.get_messages(target, limit=1)
+            if messages:
+                last_msg = messages[0]
+                try:
+                    await self.client(
+                        SendReactionRequest(
+                            peer=target,
+                            msg_id=last_msg.id,
+                            reaction=[ReactionEmoji(emoticon=emoticon)],
+                        )
+                    )
+                except Exception:
+                    # قد لا تدعم بعض القنوات التفاعل المباشر؛ نعتبر الانضمام ناجحاً
+                    pass
+
+            return "joined", 0, ""
+        except FloodWaitError as e:
+            return "flood_wait", int(e.seconds), f"FloodWait {e.seconds}s"
+        except (UserDeactivatedBanError, AuthKeyUnregisteredError) as e:
+            return "banned", 0, str(e)
+        except (ChannelPrivateError, UserBannedInChannelError) as e:
+            return "failed", 0, str(e)
+        except Exception as e:
+            return "failed", 0, f"{type(e).__name__}: {e}"
+
+    async def leave_target(self) -> tuple[str, int, str]:
+        from telethon.errors import (
+            AuthKeyUnregisteredError,
+            FloodWaitError,
+            UserDeactivatedBanError,
+        )
+        from telethon.tl.functions.channels import LeaveChannelRequest
+
+        target = self._resolve_target(self.row)
+        try:
+            await self.client(LeaveChannelRequest(target))
+            return "left", 0, ""
+        except FloodWaitError as e:
+            return "flood_wait", int(e.seconds), f"FloodWait {e.seconds}s"
+        except (UserDeactivatedBanError, AuthKeyUnregisteredError) as e:
+            return "banned", 0, str(e)
+        except Exception as e:
+            return "failed", 0, f"{type(e).__name__}: {e}"
 
 
 def configure_logging(log_path: Path | str) -> None:
@@ -93,6 +221,66 @@ async def backup_job(context: ContextTypes.DEFAULT_TYPE) -> None:
         logger.exception("Scheduled SQLite backup failed")
 
 
+async def worker_join_job(context: ContextTypes.DEFAULT_TYPE) -> None:
+    """تنفيذ الانضمام والتفاعل على آخر منشور بشكل متدرج وبطيء."""
+    db: Database | None = context.application.bot_data.get("db")
+    if db is None:
+        return
+
+    enabled = await db.get_setting("fake_accounts_auto_enabled", "0")
+    if enabled != "1":
+        return
+
+    due_joins = await db.get_due_worker_joins(limit=3)
+    for item in due_joins:
+        worker_id = int(item["worker_id"])
+        assignment_id = int(item["assignment_id"])
+        emoji = str(item.get("react_emoji") or "👍")
+        try:
+            async with TelethonWorkerShield(item) as shield:
+                status, wait_sec, err = await shield.join_and_react_last_post(emoticon=emoji)
+
+            if status == "joined":
+                await db.mark_worker_joined(assignment_id=assignment_id, worker_id=worker_id)
+            elif status == "flood_wait":
+                await db.set_worker_status(worker_id, "active", cooldown_seconds=max(30, wait_sec), error_msg=err)
+            elif status == "banned":
+                await db.set_worker_status(worker_id, "banned", cooldown_seconds=0, error_msg=err)
+            else:
+                await db.set_worker_status(worker_id, "active", cooldown_seconds=120, error_msg=err)
+        except Exception as exc:
+            logger.warning("Worker join error (worker_id=%s): %s", worker_id, exc)
+            await db.set_worker_status(worker_id, "active", cooldown_seconds=120, error_msg=str(exc))
+
+        await asyncio.sleep(random.uniform(5.0, 12.0))
+
+
+async def worker_leave_job(context: ContextTypes.DEFAULT_TYPE) -> None:
+    """تنفيذ المغادرة التلقائية بعد انتهاء مدة البقاء (24-48 ساعة)."""
+    db: Database | None = context.application.bot_data.get("db")
+    if db is None:
+        return
+
+    due_leaves = await db.get_due_worker_leaves(limit=3)
+    for item in due_leaves:
+        worker_id = int(item["worker_id"])
+        assignment_id = int(item["assignment_id"])
+        try:
+            async with TelethonWorkerShield(item) as shield:
+                status, wait_sec, err = await shield.leave_target()
+
+            if status == "left":
+                await db.mark_worker_left(assignment_id=assignment_id, worker_id=worker_id)
+            elif status == "flood_wait":
+                await db.set_worker_status(worker_id, "active", cooldown_seconds=max(30, wait_sec), error_msg=err)
+            elif status == "banned":
+                await db.set_worker_status(worker_id, "banned", cooldown_seconds=0, error_msg=err)
+        except Exception as exc:
+            logger.warning("Worker leave error (worker_id=%s): %s", worker_id, exc)
+
+        await asyncio.sleep(random.uniform(5.0, 12.0))
+
+
 async def error_handler(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
     error = context.error
     update_id = getattr(update, "update_id", None)
@@ -150,6 +338,18 @@ def main() -> None:
             interval=_CLAIM_CHECK_INTERVAL_SECONDS,
             first=45,
             name="verify_pending_campaign_claims",
+        )
+        application.job_queue.run_repeating(
+            worker_join_job,
+            interval=_WORKER_JOIN_INTERVAL_SECONDS,
+            first=60,
+            name="worker_join_and_react_loop",
+        )
+        application.job_queue.run_repeating(
+            worker_leave_job,
+            interval=_WORKER_LEAVE_INTERVAL_SECONDS,
+            first=90,
+            name="worker_scheduled_leave_loop",
         )
         application.job_queue.run_repeating(
             backup_job,
