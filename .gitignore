@@ -14,8 +14,17 @@ env/
 # Local database and runtime files
 data/*.db
 data/*.sqlite*
+backups/*
+!backups/.gitkeep
 logs/*
 !logs/.gitkeep
+
+# Telegram sessions, worker account lists, and avatars
+*.session
+*.session-journal
+accounts.json
+import_accounts.json
+avatars/
 
 # OS/editor files
 .DS_Store
