@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 
@@ -7,7 +8,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.error import BadRequest
 from telegram.ext import ContextTypes
 
-from campaigns import bot_is_admin_in_chat
+from campaigns import auto_schedule_on_activation, bot_is_admin_in_chat
 from database import Database
 from keyboards import admin_menu
 from security import is_positive_int
@@ -25,6 +26,7 @@ _ADMIN_FLOWS = {
     "admin_label_value",
     "admin_worker_max_limit",
     "admin_worker_schedule_campaign",
+    "admin_worker_sync_profiles",
 }
 
 _SETTING_KEYS = {
@@ -187,15 +189,16 @@ def _settings_keyboard(maintenance: bool) -> InlineKeyboardMarkup:
 
 
 async def _render_workers_menu(query, db: Database) -> None:
-    stats = await db.worker_stats()
+    stats = await db.get_worker_accounts_stats()
     auto_enabled = (await db.get_setting("fake_accounts_auto_enabled", "0")) == "1"
 
     text = (
         "🤖 **إعدادات الحسابات المجدولة ودرع الحماية**\n\n"
         f"• حالة التشغيل التلقائي: {'مفعّل ✅' if auto_enabled else 'متوقف ⏸'}\n"
         f"• الحد الأقصى المسموح في الإعدادات: `{stats['max_limit']}` (حتى 30,000)\n"
-        f"• الحسابات المربوطة / النشطة: `{stats['total_workers']}` / `{stats['active_workers']}`\n"
-        f"• حسابات بدرع حماية مفعّل: `{stats['shielded_workers']}`\n"
+        f"• إجمالي الحسابات المربوطة: `{stats['total']}`\n"
+        f"  - نشطة: `{stats['active']}` | محظورة/منتهية: `{stats['banned']}` | غير مصرحة: `{stats['unauthorized']}` | مراجعة: `{stats['needs_review']}`\n"
+        f"• حسابات بدرع حماية مفعّل: `{stats['shielded']}`\n"
         f"• مهام مجدولة / منضمة حاليًا / غادرت: `{stats['scheduled_joins']}` / `{stats['active_stays']}` / `{stats['completed_leaves']}`\n"
         "• مدة البقاء قبل المغادرة التلقائية: `24 - 48` ساعة مع التفاعل على آخر منشور."
     )
@@ -209,6 +212,10 @@ async def _render_workers_menu(query, db: Database) -> None:
         ],
         [
             InlineKeyboardButton("📌 جدولة حملة بالعدد المطلوب", callback_data="admin:workers:schedule_campaign"),
+            InlineKeyboardButton("♻️ استعادة المقيدة المنتهية", callback_data="admin:workers:recover"),
+        ],
+        [
+            InlineKeyboardButton("🖼 مزامنة الملفات الشخصية", callback_data="admin:workers:sync_profiles"),
         ],
         [
             InlineKeyboardButton("🔄 تحديث", callback_data="admin:workers_menu"),
@@ -230,7 +237,7 @@ async def _render_settings_view(query, db: Database) -> None:
     t_fee = await db.get_setting("transfer_fee", "5")
     maintenance = (await db.get_setting("maintenance", "0")) == "1"
     chats = await db.get_required_chats()
-    w_stats = await db.worker_stats()
+    w_stats = await db.get_worker_accounts_stats()
 
     text = (
         "⚙️ **إعدادات البوت**\n\n"
@@ -240,7 +247,7 @@ async def _render_settings_view(query, db: Database) -> None:
         f"• نقاط التمويل الافتراضية: `{campaign_reward}`\n"
         f"• مكافأة الداعي / المدعو: `{inviter}` / `{new_user}`\n"
         f"• التحويل (أدنى/أقصى/عمولة): `{t_min}` / `{t_max}` / `{t_fee}`\n"
-        f"• حد الحسابات المجدولة: `{w_stats['max_limit']}` (مربوط: `{w_stats['total_workers']}`)\n"
+        f"• حد الحسابات المجدولة: `{w_stats['max_limit']}` (مربوط: `{w_stats['total']}`)\n"
         f"• وضع الصيانة: {'مفعّل' if maintenance else 'متوقف'}\n"
         f"• اشتراكات إجبارية مفعّلة: `{len(chats)}`"
     )
@@ -296,6 +303,23 @@ async def admin_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         await _safe_edit_message(
             query,
             "أرسل رقم الحملة (Campaign ID) لجدولة حسابات مطابقة لعدد الأعضاء المطلوب في الحملة فقط.\nاكتب /cancel للإلغاء.",
+        )
+        return
+
+    if data == "admin:workers:recover":
+        _clear_admin_flow(context)
+        recovered = await db.recover_expired_worker_floods()
+        await db.add_admin_log(actor_id, "workers_recover", f"recovered={recovered}")
+        await _safe_answer_query(query, f"تمت استعادة {recovered} حساب.", show_alert=True)
+        await _render_workers_menu(query, db)
+        return
+
+    if data == "admin:workers:sync_profiles":
+        _clear_admin_flow(context)
+        context.user_data["flow"] = "admin_worker_sync_profiles"
+        await _safe_edit_message(
+            query,
+            "كم عدد الحسابات التي تريد مزامنة اسمها وصورتها الشخصية الآن؟ أرسل رقمًا من 1 إلى 100.\nاكتب /cancel للإلغاء.",
         )
         return
 
@@ -453,8 +477,10 @@ async def admin_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             return
 
         changed = await db.update_campaign_status(campaign_id, new_status)
+        if changed and new_status == "active":
+            await auto_schedule_on_activation(db, campaign_id, new_status)
         await db.add_admin_log(actor_id, f"campaign_{action}", f"campaign_id={campaign_id}")
-        message = "تم تحديث التمويل." if changed else "تعذر تحديث التمويل."
+        message = "تم تحديث التمويل وجدولة الحسابات المطلوبة." if (changed and new_status == "active") else ("تم تحديث التمويل." if changed else "تعذر تحديث التمويل.")
         markup = InlineKeyboardMarkup([
             [InlineKeyboardButton("عرض التمويل", callback_data=f"admin:campaign:view:{campaign_id}")],
             [InlineKeyboardButton("قائمة التمويل", callback_data="admin:campaigns")],
@@ -678,6 +704,25 @@ async def handle_admin_message(update: Update, context: ContextTypes.DEFAULT_TYP
             f"سيتم الانضمام والتفاعل على آخر منشور ثم المغادرة تلقائيًا خلال 24 - 48 ساعة.",
             parse_mode="Markdown",
         )
+        return True
+
+    if flow == "admin_worker_sync_profiles":
+        limit_val = is_positive_int(text, 100)
+        if not limit_val:
+            await msg.reply_text("أرسل رقمًا صحيحًا من 1 إلى 100.")
+            return True
+        _clear_admin_flow(context)
+        await msg.reply_text(f"⏳ جارٍ مزامنة الملفات الشخصية لعدد `{limit_val}` حساب في الخلفية...", parse_mode="Markdown")
+
+        async def _sync_bg():
+            from app import run_profile_sync_batch
+            done = await run_profile_sync_batch(db, limit=limit_val)
+            try:
+                await msg.reply_text(f"✅ اكتملت مزامنة الملفات الشخصية. الحسابات المحدّثة: `{done}`.", parse_mode="Markdown")
+            except Exception:
+                pass
+
+        asyncio.create_task(_sync_bg())
         return True
 
     if flow == "admin_rank_value":
