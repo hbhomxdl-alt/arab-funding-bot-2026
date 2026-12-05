@@ -533,6 +533,19 @@ async def campaign_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         return
 
 
+async def auto_schedule_on_activation(db: Database, campaign_id: int, new_status: str) -> None:
+    """جدولة تلقائية مطابقة لعدد الأعضاء المطلوب فقط عند تفعيل الحملة."""
+    if new_status != "active":
+        return
+    sched_fn = getattr(db, "schedule_campaign_workers", None)
+    if callable(sched_fn):
+        try:
+            scheduled, target = await sched_fn(campaign_id)
+            logger.info("Auto-scheduled workers for campaign #%s: %s/%s", campaign_id, scheduled, target)
+        except Exception:
+            logger.exception("Failed auto-scheduling workers for campaign #%s", campaign_id)
+
+
 async def handle_campaign_creation_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
     if not update.effective_user or not update.effective_message:
         return False
