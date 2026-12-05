@@ -4,8 +4,10 @@ import asyncio
 import json
 import logging
 from logging.handlers import RotatingFileHandler
+import os
 from pathlib import Path
 import random
+import re
 from typing import Any
 
 from telegram import BotCommand, Update
@@ -34,7 +36,38 @@ _DEFAULT_RATE_LIMIT_PERIOD_SECONDS = 10
 _CLAIM_CHECK_INTERVAL_SECONDS = 300
 _WORKER_JOIN_INTERVAL_SECONDS = 25
 _WORKER_LEAVE_INTERVAL_SECONDS = 45
+_WORKER_RECOVER_INTERVAL_SECONDS = 180
 _BACKUP_INTERVAL_SECONDS = 24 * 60 * 60
+
+
+def _build_client_session(session_val: str):
+    from telethon.sessions import StringSession
+
+    cleaned = (session_val or "").strip()
+    if (
+        len(cleaned) > 120
+        and "/" not in cleaned
+        and "\\" not in cleaned
+        and not cleaned.endswith(".session")
+    ):
+        return StringSession(cleaned)
+    return cleaned
+
+
+def _parse_proxy(raw_proxy: Any):
+    if not raw_proxy:
+        return None
+    if isinstance(raw_proxy, str):
+        s = raw_proxy.strip()
+        if not s:
+            return None
+        try:
+            raw_proxy = json.loads(s)
+        except Exception:
+            return None
+    if isinstance(raw_proxy, (list, tuple)) and len(raw_proxy) >= 3:
+        return tuple(raw_proxy)
+    return None
 
 
 class TelethonWorkerShield:
@@ -50,18 +83,11 @@ class TelethonWorkerShield:
         except ImportError as exc:
             raise RuntimeError("مكتبة telethon غير مثبتة. ثبّتها عبر: pip install telethon") from exc
 
-        proxy_cfg = None
-        raw_proxy = self.row.get("proxy_json")
-        if raw_proxy:
-            try:
-                parsed = json.loads(raw_proxy)
-                if isinstance(parsed, (list, tuple)) and len(parsed) >= 3:
-                    proxy_cfg = tuple(parsed)
-            except Exception:
-                proxy_cfg = None
+        proxy_cfg = _parse_proxy(self.row.get("proxy_json"))
+        session_arg = _build_client_session(str(self.row["session_path"]))
 
         self.client = TelegramClient(
-            session=str(self.row["session_path"]),
+            session=session_arg,
             api_id=int(self.row["api_id"]),
             api_hash=str(self.row["api_hash"]),
             proxy=proxy_cfg,
@@ -71,10 +97,13 @@ class TelethonWorkerShield:
         )
         await self.client.connect()
         if not await self.client.is_user_authorized():
-            raise PermissionError("الجلسة غير مسجلة دخول")
+            raise PermissionError("unauthorized")
 
-        # تأخير عشوائي بسيط لتخفيف الشك
-        delay = random.uniform(4.0, 11.0) if int(self.row.get("shield_enabled", 1)) == 1 else random.uniform(1.0, 3.0)
+        delay = (
+            random.uniform(5.0, 12.0)
+            if int(self.row.get("shield_enabled", 1)) == 1
+            else random.uniform(2.0, 5.0)
+        )
         await asyncio.sleep(delay)
         return self
 
@@ -97,7 +126,6 @@ class TelethonWorkerShield:
         return chat_id
 
     async def join_and_react_last_post(self, emoticon: str = "👍") -> tuple[str, int, str]:
-        """يرجع: (النتيجة, مدة الانتظار بالثواني إن وجدت, رسالة الخطأ)"""
         from telethon.errors import (
             AuthKeyUnregisteredError,
             ChannelPrivateError,
@@ -112,12 +140,13 @@ class TelethonWorkerShield:
         target = self._resolve_target(self.row)
         try:
             await self.client(JoinChannelRequest(target))
-            await asyncio.sleep(random.uniform(3.0, 8.0))
+            await asyncio.sleep(random.uniform(4.0, 9.0))
 
             messages = await self.client.get_messages(target, limit=1)
             if messages:
                 last_msg = messages[0]
                 try:
+                    await asyncio.sleep(random.uniform(2.0, 6.0))
                     await self.client(
                         SendReactionRequest(
                             peer=target,
@@ -126,7 +155,6 @@ class TelethonWorkerShield:
                         )
                     )
                 except Exception:
-                    # قد لا تدعم بعض القنوات التفاعل المباشر؛ نعتبر الانضمام ناجحاً
                     pass
 
             return "joined", 0, ""
@@ -157,6 +185,109 @@ class TelethonWorkerShield:
             return "banned", 0, str(e)
         except Exception as e:
             return "failed", 0, f"{type(e).__name__}: {e}"
+
+    async def sync_profile_once(self) -> bool:
+        from telethon.tl.functions.account import UpdateProfileRequest
+        from telethon.tl.functions.photos import UploadProfilePhotoRequest
+
+        first_name = str(self.row.get("first_name") or "").strip()
+        last_name = str(self.row.get("last_name") or "").strip()
+        photo_path = str(self.row.get("photo_path") or "").strip()
+        changed = False
+
+        if first_name or last_name:
+            await asyncio.sleep(random.uniform(3.0, 7.0))
+            await self.client(
+                UpdateProfileRequest(
+                    first_name=first_name,
+                    last_name=last_name,
+                    about="",
+                )
+            )
+            changed = True
+
+        if photo_path and os.path.isfile(photo_path):
+            await asyncio.sleep(random.uniform(3.0, 7.0))
+            uploaded = await self.client.upload_file(photo_path)
+            await self.client(UploadProfilePhotoRequest(file=uploaded))
+            changed = True
+
+        return changed
+
+
+async def _import_json_file_if_present(db: Database, settings: Any, json_path: Path, chunk_size: int = 500) -> int:
+    if not json_path.exists():
+        return 0
+    try:
+        data = json.loads(json_path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        logger.warning("Could not parse %s: %s", json_path, exc)
+        return 0
+
+    if not isinstance(data, list):
+        return 0
+
+    env_api_id = os.getenv("API_ID") or getattr(settings, "telethon_api_id", None) or getattr(settings, "api_id", None)
+    env_api_hash = os.getenv("API_HASH") or getattr(settings, "telethon_api_hash", None) or getattr(settings, "api_hash", None)
+
+    imported = 0
+    for idx, item in enumerate(data):
+        if not isinstance(item, dict):
+            continue
+        session_str = str(item.get("session_str") or item.get("session") or item.get("session_path") or "").strip()
+        if not session_str or session_str == "YOUR_STRING_SESSION_HERE":
+            continue
+
+        api_id = item.get("api_id") or env_api_id
+        api_hash = item.get("api_hash") or env_api_hash
+        if not api_id or not api_hash:
+            continue
+
+        label = str(item.get("label") or item.get("id") or item.get("phone") or f"acc_{idx + 1}").strip()
+        phone = str(item.get("phone") or "").strip()
+        first_name = str(item.get("first_name") or "").strip()
+        last_name = str(item.get("last_name") or "").strip()
+        photo_path = str(item.get("photo_path") or "").strip()
+        proxy = item.get("proxy") or item.get("proxy_url") or None
+
+        status_raw = str(item.get("status") or "active").strip()
+        cooldown_sec = 0
+        db_status = "active"
+        if status_raw.startswith("flood_"):
+            m = re.search(r"(\d+)", status_raw)
+            cooldown_sec = int(m.group(1)) if m else 60
+        elif status_raw in ("banned", "disabled", "unauthorized", "needs_review"):
+            db_status = status_raw
+
+        ok, _, wid = await db.add_worker_account(
+            label=label,
+            session_path=session_str,
+            api_id=int(api_id),
+            api_hash=str(api_hash),
+            phone=phone,
+            first_name=first_name,
+            last_name=last_name,
+            photo_path=photo_path,
+            proxy=proxy,
+            shield_enabled=bool(item.get("shield_enabled", True)),
+        )
+        if ok and wid is not None:
+            imported += 1
+            if cooldown_sec > 0 or db_status != "active":
+                await db.set_worker_status(wid, db_status, cooldown_seconds=cooldown_sec, error_msg=status_raw)
+
+        if imported > 0 and imported % chunk_size == 0:
+            await asyncio.sleep(0.05)
+
+    return imported
+
+
+async def sync_accounts_json_to_db(db: Database, settings: Any) -> None:
+    total = 0
+    for path in (Path("import_accounts.json"), Path("accounts.json")):
+        total += await _import_json_file_if_present(db, settings, path, chunk_size=500)
+    if total:
+        logger.info("Imported %s worker account(s) from JSON files", total)
 
 
 def configure_logging(log_path: Path | str) -> None:
@@ -189,6 +320,7 @@ async def post_init(application: Application) -> None:
     await db.connect()
     if getattr(settings, "required_chats", None):
         await db.seed_required_chats(settings.required_chats)
+    await sync_accounts_json_to_db(db, settings)
     application.bot_data["db"] = db
 
     await application.bot.set_my_commands([
@@ -222,13 +354,12 @@ async def backup_job(context: ContextTypes.DEFAULT_TYPE) -> None:
 
 
 async def worker_join_job(context: ContextTypes.DEFAULT_TYPE) -> None:
-    """تنفيذ الانضمام والتفاعل على آخر منشور بشكل متدرج وبطيء."""
+    """تنفيذ الانضمام والتفاعل على آخر منشور بشكل متدرج وبطيء مع جدولة المغادرة (24-48 ساعة)."""
     db: Database | None = context.application.bot_data.get("db")
     if db is None:
         return
 
-    enabled = await db.get_setting("fake_accounts_auto_enabled", "0")
-    if enabled != "1":
+    if (await db.get_setting("fake_accounts_auto_enabled", "0")) != "1":
         return
 
     due_joins = await db.get_due_worker_joins(limit=3)
@@ -248,15 +379,17 @@ async def worker_join_job(context: ContextTypes.DEFAULT_TYPE) -> None:
                 await db.set_worker_status(worker_id, "banned", cooldown_seconds=0, error_msg=err)
             else:
                 await db.set_worker_status(worker_id, "active", cooldown_seconds=120, error_msg=err)
+        except PermissionError:
+            await db.set_worker_status(worker_id, "unauthorized", cooldown_seconds=0, error_msg="unauthorized")
         except Exception as exc:
             logger.warning("Worker join error (worker_id=%s): %s", worker_id, exc)
             await db.set_worker_status(worker_id, "active", cooldown_seconds=120, error_msg=str(exc))
 
-        await asyncio.sleep(random.uniform(5.0, 12.0))
+        await asyncio.sleep(random.uniform(6.0, 14.0))
 
 
 async def worker_leave_job(context: ContextTypes.DEFAULT_TYPE) -> None:
-    """تنفيذ المغادرة التلقائية بعد انتهاء مدة البقاء (24-48 ساعة)."""
+    """تنفيذ المغادرة التلقائية بعد انتهاء فترة البقاء (24-48 ساعة)."""
     db: Database | None = context.application.bot_data.get("db")
     if db is None:
         return
@@ -275,10 +408,46 @@ async def worker_leave_job(context: ContextTypes.DEFAULT_TYPE) -> None:
                 await db.set_worker_status(worker_id, "active", cooldown_seconds=max(30, wait_sec), error_msg=err)
             elif status == "banned":
                 await db.set_worker_status(worker_id, "banned", cooldown_seconds=0, error_msg=err)
+        except PermissionError:
+            await db.set_worker_status(worker_id, "unauthorized", cooldown_seconds=0, error_msg="unauthorized")
         except Exception as exc:
             logger.warning("Worker leave error (worker_id=%s): %s", worker_id, exc)
 
-        await asyncio.sleep(random.uniform(5.0, 12.0))
+        await asyncio.sleep(random.uniform(6.0, 14.0))
+
+
+async def worker_recover_job(context: ContextTypes.DEFAULT_TYPE) -> None:
+    """إعادة تفعيل الحسابات التي انتهت فترة الانتظار المؤقتة تلقائيًا."""
+    db: Database | None = context.application.bot_data.get("db")
+    if db is None:
+        return
+    try:
+        recovered = await db.recover_expired_worker_floods()
+        if recovered:
+            logger.info("Recovered %s worker account(s) after cooldown", recovered)
+    except Exception:
+        logger.exception("Failed recovering expired worker cooldowns")
+
+
+async def run_profile_sync_batch(db: Database, limit: int = 10) -> int:
+    """مزامنة الاسم والصورة الشخصية لدفعة محدودة من الحسابات."""
+    rows = await db.get_workers_for_profile_sync(limit=limit)
+    updated = 0
+    for row in rows:
+        wid = int(row["worker_id"])
+        try:
+            async with TelethonWorkerShield(row) as shield:
+                did_update = await shield.sync_profile_once()
+            if did_update:
+                updated += 1
+            await db.set_worker_status(wid, "active", cooldown_seconds=0, error_msg="")
+        except PermissionError:
+            await db.set_worker_status(wid, "unauthorized", cooldown_seconds=0, error_msg="unauthorized")
+        except Exception as exc:
+            logger.warning("Profile sync error (worker_id=%s): %s", wid, exc)
+            await db.set_worker_status(wid, "active", cooldown_seconds=120, error_msg=str(exc))
+        await asyncio.sleep(random.uniform(5.0, 10.0))
+    return updated
 
 
 async def error_handler(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -298,12 +467,13 @@ def main() -> None:
     settings = load_settings()
     configure_logging(settings.log_path)
 
-    if not settings.bot_token:
+    bot_token = os.getenv("BOT_TOKEN") or settings.bot_token
+    if not bot_token:
         raise RuntimeError("BOT_TOKEN is missing in configuration.")
 
     application = (
         Application.builder()
-        .token(settings.bot_token)
+        .token(bot_token)
         .concurrent_updates(16)
         .post_init(post_init)
         .post_shutdown(post_shutdown)
@@ -350,6 +520,12 @@ def main() -> None:
             interval=_WORKER_LEAVE_INTERVAL_SECONDS,
             first=90,
             name="worker_scheduled_leave_loop",
+        )
+        application.job_queue.run_repeating(
+            worker_recover_job,
+            interval=_WORKER_RECOVER_INTERVAL_SECONDS,
+            first=120,
+            name="worker_cooldown_recovery_loop",
         )
         application.job_queue.run_repeating(
             backup_job,
