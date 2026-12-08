@@ -40,6 +40,35 @@ _WORKER_RECOVER_INTERVAL_SECONDS = 180
 _BACKUP_INTERVAL_SECONDS = 24 * 60 * 60
 
 
+async def _sessions_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if update.message is None:
+        return
+    path = "accounts.json"
+    accs: list[dict[str, Any]] = []
+    if os.path.exists(path):
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                d = json.load(f)
+            if isinstance(d, list):
+                accs = [x for x in d if isinstance(x, dict)]
+            elif isinstance(d, dict):
+                accs = [d]
+        except Exception:
+            accs = []
+
+    if not accs:
+        await update.message.reply_text("لا توجد جلسات مسجلة في accounts.json.")
+        return
+
+    lines = [f"عدد الجلسات المسجلة: {len(accs)}"]
+    for i, a in enumerate(accs, 1):
+        uid = a.get("user_id") or a.get("id") or "غير محدد"
+        uname = a.get("username") or a.get("label") or a.get("phone") or "بدون يوزر"
+        lines.append(f"{i}) ID: {uid} | @{uname}")
+
+    await update.message.reply_text("\n".join(lines))
+
+
 def _build_client_session(session_val: str):
     from telethon.sessions import StringSession
 
@@ -493,6 +522,7 @@ def main() -> None:
     application.add_handler(CommandHandler("start", start_command))
     application.add_handler(CommandHandler("stop", stop_command))
     application.add_handler(CommandHandler("cancel", cancel_command))
+    application.add_handler(CommandHandler("sessions", _sessions_cmd))
 
     application.add_handler(CallbackQueryHandler(membership_callback, pattern=r"^membership:"))
     application.add_handler(CallbackQueryHandler(user_callback, pattern=r"^user:"))
