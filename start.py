@@ -404,7 +404,7 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     await msg.reply_text(
         welcome_text,
         parse_mode="Markdown",
-        reply_markup=main_menu(is_admin, labels),
+        reply_markup=main_menu(is_admin, labels, lang=lang),
     )
 
 
