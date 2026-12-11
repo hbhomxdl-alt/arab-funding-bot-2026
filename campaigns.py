@@ -20,6 +20,1172 @@ _ACTIVE_MEMBER_STATUSES = {"member", "administrator", "creator"}
 _MAX_CAMPAIGN_BUDGET = 1_000_000
 _HOLD_HOURS = 24
 
+SUPPORTED_LANGUAGES = ("ar", "en", "es", "fr", "ru", "tr", "id", "pt", "fa", "de")
+
+TRANSLATIONS: dict[str, dict[str, str]] = {
+    "ar": {
+        "banned": "🚫 حسابك موقوف عن استخدام البوت.",
+        "maintenance": "🛠 البوت في وضع الصيانة حاليًا.",
+        "membership_create_req": "يجب استكمال الاشتراك الإجباري قبل متابعة إنشاء التمويل.",
+        "membership_api_err_create": " تعذر التحقق من إحدى الجهات؛ يرجى إبلاغ المدير.",
+        "membership_api_err": "تعذر التحقق من الاشتراك؛ يرجى إبلاغ المدير.",
+        "membership_req": "يجب الاشتراك في القناة والمجموعة الخاصة بالبوت أولًا.",
+        "forced_channels": "🔒 للمتابعة، يرجى الاشتراك في القنوات التالية:",
+        "check_subs_btn": "✅ تحقق من الاشتراكات",
+        "unable_continue": "تعذر متابعة الطلب.",
+        "unable_create": "تعذر متابعة إنشاء التمويل.",
+        "refresh_btn": "🔄 تحديث",
+        "home_btn": "🏠 العودة إلى القائمة الرئيسية",
+        "no_channels": "لا يتوفر قنوات عد في وقت آخر ⏳",
+        "open_chat_btn": "📺 افتح القناة/المجموعة",
+        "verify_btn": "✅ تحقق",
+        "next_skip_btn": "⏭ التالي / تخطي",
+        "report_btn": "🚩 إبلاغ",
+        "slow_title": "💫 **تجميع النقاط — الاشتراك البطيء**\n\n",
+        "entity_label": "📺 الجهة: **{title}**\n",
+        "reward_label": "✨ المكافأة: **+{reward}** نقطة\n",
+        "progress_label": "📊 التقدم: `{paid}/{target}`\n\n",
+        "slow_steps": (
+            "**الخطوات:**\n"
+            "1️⃣ افتح الرابط وانضم إلى القناة أو المجموعة.\n"
+            "2️⃣ اضغط **تحقق** لاستلام النقاط أو **التالي / تخطي** للانتقال.\n\n"
+        ),
+        "balance_line": "💎 رصيدك: `{bal}` نقطة",
+        "turbo_title": "⚡ **الاشتراك السريع (تيربو)**\n\n",
+        "turbo_channels": "📺 القنوات: `{count}`\n",
+        "turbo_total_reward": "✨ المكافأة الإجمالية: `+{total}` نقطة\n\n",
+        "turbo_steps": (
+            "**الخطوات:**\n"
+            "1️⃣ اشترك في القنوات والمجموعات أدناه.\n"
+            "2️⃣ اضغط **تحقق من الاشتراكات** لصرف المكافآت دفعة واحدة.\n\n"
+        ),
+        "earn_hub_body": (
+            "💎 **رصيدك:** `{bal}` نقطة\n\n"
+            "اختر طريقة تجميع النقاط 👇\n\n"
+            "📺 **قنوات** — اشتراك بطيء (`+{slow_rew}` نقطة لكل جهة)\n"
+            "⚡ **تيربو** — اشتراك سريع حتى 10 قنوات/مجموعات دفعة واحدة\n"
+            "👥 **دعوة أصدقاء** — `+{ref_rew}` نقطة لكل صديق مفعّل"
+        ),
+        "earn_channels_btn": "📺 قنوات",
+        "earn_turbo_btn": "⚡ تيربو",
+        "earn_invite_btn": "👥 دعوة أصدقاء",
+        "campaign_unavailable": "هذا التمويل لم يعد متاحًا.",
+        "self_campaign_err": "لا يمكنك تنفيذ تمويلك بنفسك.",
+        "not_joined_yet": "لم يتم رصد اشتراكك بعد. انضم إلى القناة/المجموعة أولًا ثم اضغط تحقق أو التالي.",
+        "claim_already_or_full": "تم تسجيل هذه المهمة مسبقًا أو اكتمل عدد الأعضاء المطلوب.",
+        "next_btn": "⏭ التالي",
+        "claim_recorded": (
+            "✅ تم تأكيد اشتراكك وتسجيل مشاركتك بنجاح.\n"
+            "ستُصرف المكافأة بعد 24 ساعة مع التحقق من بقائك مشتركًا (وفي حال المغادرة قبل 24 ساعة تُخصم نقاط الانضمام فقط)."
+        ),
+        "next_channel_btn": "⏭ القناة التالية",
+        "turbo_claimed_ok": (
+            "✅ تم تسجيل اشتراكك في **{count}** قناة/مجموعة ضمن التيربو.\n"
+            "تُراجع المكافآت خلال 24 ساعة وتُصرف تلقائيًا عند البقاء مشتركًا."
+        ),
+        "turbo_none_found": "لم يتم رصد اشتراك جديد في قنوات التيربو. انضم إلى القنوات أولًا ثم أعد التحقق.",
+        "turbo_refresh_btn": "⚡ تحديث التيربو",
+        "create_title": (
+            "🚀 **تمويل قناتك أو مجموعتك**\n\n"
+            "💎 رصيدك الحالي: `{bal}` نقطة\n"
+            "🔒 نقاط العضو في الاشتراك الإجباري: `{forced_pts}` نقطة\n"
+            "📺 نقاط العضو في الاشتراك البطيء: `{slow_pts}` نقطة\n\n"
+            "اختر نوع التمويل المطلوب:"
+        ),
+        "mode_forced_btn": "🔒 اشتراك إجباري ({pts} نقطة/عضو)",
+        "mode_slow_btn": "📺 اشتراك بطيء ({pts} نقطة/عضو)",
+        "mode_forced_ar": "الاشتراك الإجباري",
+        "mode_slow_ar": "الاشتراك البطيء",
+        "ask_chat_username": (
+            "➕ **إنشاء تمويل ({mode_label})**\n\n"
+            "💎 نقاط كل عضو المحددة: `{reward}` نقطة\n"
+            "أرسل معرف القناة أو المجموعة العامة بهذا الشكل: `@username`\n\n"
+            "يجب أن يكون البوت مشرفًا فيها، واكتب /cancel للإلغاء."
+        ),
+        "no_campaigns_yet": "📋 ليس لديك حملات تمويل حتى الآن.",
+        "my_campaigns_header": "📋 **تمويلاتي**\n",
+        "mode_short_forced": "إجباري",
+        "mode_short_slow": "بطيء",
+        "campaign_item_line": (
+            "• **#{cid}** ({title}) — {mode_txt}\n"
+            "  الحالة: `{status}` | الأعضاء: `{paid}/{target}` | المتبقي: `{rem}` نقطة"
+        ),
+        "send_valid_text": "أرسل نصًا صالحًا أو اكتب /cancel للإلغاء.",
+        "invalid_username_fmt": "صيغة غير صحيحة. أرسل معرفًا عامًا مثل @mychannel.",
+        "chat_not_found": "لم أتمكن من العثور على القناة/المجموعة. تأكد من المعرف وأنها عامة.",
+        "not_channel_or_group": "هذا المعرف ليس قناة أو مجموعة.",
+        "must_be_public": "يلزم أن تكون القناة أو المجموعة عامة ولها @username.",
+        "bot_must_be_admin": "أضف البوت مشرفًا في القناة/المجموعة أولًا حتى يتمكن من التحقق من العضوية، ثم أعد إرسال المعرف.",
+        "ask_target_count": "كم عدد الأعضاء المطلوب تمويلهم؟ أرسل رقمًا صحيحًا من 1 إلى 100000.",
+        "invalid_target_num": "أرسل عددًا صحيحًا موجبًا لا يتجاوز 100000.",
+        "flow_expired": "انتهت بيانات التمويل، ابدأ من جديد.",
+        "budget_too_high": "ميزانية التمويل كبيرة جدًا. خفّض عدد الأعضاء المطلوبين.",
+        "insufficient_balance": (
+            "❌ **نقاطك غير كافية**\n\n"
+            "• التكلفة المطلوبة لـ `{target}` عضو × `{reward}` نقطة = `{budget}` نقطة بالضبط.\n"
+            "• رصيدك الحالي: `{balance}` نقطة (ينقصك `{shortage}` نقطة).\n\n"
+            "⭐ يمكنك **شحن النقاط عبر النجوم أو العملات الرقمية** للتمويل، أو التواصل للشحن مع مالك البوت "
+            "{contact} أو المطور الموضح في البوت."
+        ),
+        "campaign_created": (
+            "✅ تم تسجيل التمويل رقم `#{cid}` بنجاح.\n\n"
+            "• عدد الأعضاء المطلوب: `{target}`\n"
+            "• نقاط كل عضو: `{reward}`\n"
+            "• التكلفة المحجوزة: `{budget}` نقطة\n"
+            "• رصيدك المتبقي: `{balance}` نقطة\n\n"
+            "التمويل الآن قيد مراجعة الإدارة وسيُفعّل بعد الاعتماد."
+        ),
+    },
+    "en": {
+        "banned": "🚫 Your account is suspended from using the bot.",
+        "maintenance": "🛠 The bot is currently under maintenance.",
+        "membership_create_req": "Complete required channel/group memberships before continuing campaign creation.",
+        "membership_api_err_create": " Could not verify at least one membership; please notify the admin.",
+        "membership_api_err": "Could not verify membership; please notify the admin.",
+        "membership_req": "Please join the required bot channel and group first.",
+        "forced_channels": "🔒 To continue, please join the following channels:",
+        "check_subs_btn": "✅ Verify Subscriptions",
+        "unable_continue": "Unable to continue request.",
+        "unable_create": "Unable to continue campaign creation.",
+        "refresh_btn": "🔄 Refresh",
+        "home_btn": "🏠 Main Menu",
+        "no_channels": "No channels available right now. Check back later ⏳",
+        "open_chat_btn": "📺 Open Channel / Group",
+        "verify_btn": "✅ Verify",
+        "next_skip_btn": "⏭ Next / Skip",
+        "report_btn": "🚩 Report",
+        "slow_title": "💫 **Earn Points — Slow Join**\n\n",
+        "entity_label": "📺 Target: **{title}**\n",
+        "reward_label": "✨ Reward: **+{reward}** pts\n",
+        "progress_label": "📊 Progress: `{paid}/{target}`\n\n",
+        "slow_steps": (
+            "**Steps:**\n"
+            "1️⃣ Open the link and join the channel or group.\n"
+            "2️⃣ Tap **Verify** to claim points or **Next / Skip** to move on.\n\n"
+        ),
+        "balance_line": "💎 Balance: `{bal}` pts",
+        "turbo_title": "⚡ **Fast Join (Turbo)**\n\n",
+        "turbo_channels": "📺 Channels: `{count}`\n",
+        "turbo_total_reward": "✨ Total reward: `+{total}` pts\n\n",
+        "turbo_steps": (
+            "**Steps:**\n"
+            "1️⃣ Join the channels and groups below.\n"
+            "2️⃣ Tap **Verify Subscriptions** to claim rewards together.\n\n"
+        ),
+        "earn_hub_body": (
+            "💎 **Balance:** `{bal}` pts\n\n"
+            "Choose how to earn points 👇\n\n"
+            "📺 **Channels** — slow join (`+{slow_rew}` pts per target)\n"
+            "⚡ **Turbo** — fast join up to 10 channels/groups at once\n"
+            "👥 **Invite Friends** — `+{ref_rew}` pts per active friend"
+        ),
+        "earn_channels_btn": "📺 Channels",
+        "earn_turbo_btn": "⚡ Turbo",
+        "earn_invite_btn": "👥 Invite Friends",
+        "campaign_unavailable": "This campaign is no longer available.",
+        "self_campaign_err": "You cannot complete your own campaign.",
+        "not_joined_yet": "Your membership was not detected yet. Join the channel/group first, then tap Verify or Next.",
+        "claim_already_or_full": "This task was already claimed or the target member count is full.",
+        "next_btn": "⏭ Next",
+        "claim_recorded": (
+            "✅ Subscription verified and participation recorded.\n"
+            "Reward is paid after 24 hours if you stay joined (leaving within 24 hours deducts the join reward)."
+        ),
+        "next_channel_btn": "⏭ Next Channel",
+        "turbo_claimed_ok": (
+            "✅ Verified your join in **{count}** channel(s)/group(s) in Turbo.\n"
+            "Rewards are reviewed over 24 hours and paid automatically when you stay joined."
+        ),
+        "turbo_none_found": "No new Turbo joins detected. Join the channels first, then verify again.",
+        "turbo_refresh_btn": "⚡ Refresh Turbo",
+        "create_title": (
+            "🚀 **Fund Your Channel or Group**\n\n"
+            "💎 Current balance: `{bal}` pts\n"
+            "🔒 Forced join reward per member: `{forced_pts}` pts\n"
+            "📺 Slow join reward per member: `{slow_pts}` pts\n\n"
+            "Choose the campaign type:"
+        ),
+        "mode_forced_btn": "🔒 Forced Join ({pts} pts/member)",
+        "mode_slow_btn": "📺 Slow Join ({pts} pts/member)",
+        "mode_forced_ar": "Forced Join",
+        "mode_slow_ar": "Slow Join",
+        "ask_chat_username": (
+            "➕ **Create Campaign ({mode_label})**\n\n"
+            "💎 Reward per member: `{reward}` pts\n"
+            "Send the public channel or group username like: `@username`\n\n"
+            "The bot must be an admin there. Send /cancel to abort."
+        ),
+        "no_campaigns_yet": "📋 You have no funding campaigns yet.",
+        "my_campaigns_header": "📋 **My Campaigns**\n",
+        "mode_short_forced": "Forced",
+        "mode_short_slow": "Slow",
+        "campaign_item_line": (
+            "• **#{cid}** ({title}) — {mode_txt}\n"
+            "  Status: `{status}` | Members: `{paid}/{target}` | Remaining: `{rem}` pts"
+        ),
+        "send_valid_text": "Send valid text or type /cancel to abort.",
+        "invalid_username_fmt": "Invalid format. Send a public username like @mychannel.",
+        "chat_not_found": "Could not find the channel/group. Make sure the username is public.",
+        "not_channel_or_group": "This username is not a channel or group.",
+        "must_be_public": "The channel or group must be public with a @username.",
+        "bot_must_be_admin": "Add the bot as an admin in the channel/group first so it can verify membership, then resend.",
+        "ask_target_count": "How many members do you want to fund? Send a whole number from 1 to 100000.",
+        "invalid_target_num": "Send a positive whole number up to 100000.",
+        "flow_expired": "Campaign setup expired. Please start over.",
+        "budget_too_high": "Campaign budget is too high. Lower the requested member count.",
+        "insufficient_balance": (
+            "❌ **Insufficient Points**\n\n"
+            "• Required cost for `{target}` members × `{reward}` pts = `{budget}` pts.\n"
+            "• Current balance: `{balance}` pts (short by `{shortage}` pts).\n\n"
+            "⭐ You can **top up points via Stars or Crypto** for funding, or contact the bot owner "
+            "{contact} or the developer listed in the bot."
+        ),
+        "campaign_created": (
+            "✅ Campaign `#{cid}` submitted successfully.\n\n"
+            "• Target members: `{target}`\n"
+            "• Reward per member: `{reward}`\n"
+            "• Reserved cost: `{budget}` pts\n"
+            "• Remaining balance: `{balance}` pts\n\n"
+            "Your campaign is pending admin review and will activate once approved."
+        ),
+    },
+    "es": {
+        "banned": "🚫 Tu cuenta está suspendida para usar el bot.",
+        "maintenance": "🛠 El bot está en mantenimiento actualmente.",
+        "membership_create_req": "Completa las suscripciones obligatorias antes de crear una campaña.",
+        "membership_api_err_create": " No se pudo verificar al menos una suscripción; avisa al admin.",
+        "membership_api_err": "No se pudo verificar la suscripción; avisa al admin.",
+        "membership_req": "Únete primero al canal y grupo del bot.",
+        "forced_channels": "🔒 Para continuar, únete a los siguientes canales:",
+        "check_subs_btn": "✅ Verificar suscripciones",
+        "unable_continue": "No se pudo continuar.",
+        "unable_create": "No se pudo continuar con la campaña.",
+        "refresh_btn": "🔄 Actualizar",
+        "home_btn": "🏠 Menú principal",
+        "no_channels": "No hay canales disponibles ahora. Vuelve más tarde ⏳",
+        "open_chat_btn": "📺 Abrir canal / grupo",
+        "verify_btn": "✅ Verificar",
+        "next_skip_btn": "⏭ Siguiente / Omitir",
+        "report_btn": "🚩 Reportar",
+        "slow_title": "💫 **Ganar puntos — Suscripción lenta**\n\n",
+        "entity_label": "📺 destino: **{title}**\n",
+        "reward_label": "✨ Recompensa: **+{reward}** pts\n",
+        "progress_label": "📊 Progreso: `{paid}/{target}`\n\n",
+        "slow_steps": (
+            "**Pasos:**\n"
+            "1️⃣ Abre el enlace y únete al canal o grupo.\n"
+            "2️⃣ Pulsa **Verificar** para cobrar o **Siguiente / Omitir** para avanzar.\n\n"
+        ),
+        "balance_line": "💎 Saldo: `{bal}` pts",
+        "turbo_title": "⚡ **Suscripción rápida (Turbo)**\n\n",
+        "turbo_channels": "📺 Canales: `{count}`\n",
+        "turbo_total_reward": "✨ Recompensa total: `+{total}` pts\n\n",
+        "turbo_steps": (
+            "**Pasos:**\n"
+            "1️⃣ Únete a los canales y grupos de abajo.\n"
+            "2️⃣ Pulsa **Verificar suscripciones** para reclamar todo.\n\n"
+        ),
+        "earn_hub_body": (
+            "💎 **Saldo:** `{bal}` pts\n\n"
+            "Elige cómo ganar puntos 👇\n\n"
+            "📺 **Canales** — suscripción lenta (`+{slow_rew}` pts por destino)\n"
+            "⚡ **Turbo** — rápido hasta 10 canales/grupos a la vez\n"
+            "👥 **Invitar amigos** — `+{ref_rew}` pts por amigo activo"
+        ),
+        "earn_channels_btn": "📺 Canales",
+        "earn_turbo_btn": "⚡ Turbo",
+        "earn_invite_btn": "👥 Invitar amigos",
+        "campaign_unavailable": "Esta campaña ya no está disponible.",
+        "self_campaign_err": "No puedes completar tu propia campaña.",
+        "not_joined_yet": "Aún no se detecta tu unión. Únete primero y luego pulsa Verificar o Siguiente.",
+        "claim_already_or_full": "Esta tarea ya fue reclamada o se completó el cupo.",
+        "next_btn": "⏭ Siguiente",
+        "claim_recorded": (
+            "✅ Suscripción verificada y participación registrada.\n"
+            "Se paga tras 24 h si sigues unido (salir antes de 24 h descuenta la recompensa)."
+        ),
+        "next_channel_btn": "⏭ Siguiente canal",
+        "turbo_claimed_ok": (
+            "✅ Se registró tu unión en **{count}** canal(es)/grupo(s) en Turbo.\n"
+            "Se revisa en 24 h y se acredita al mantenerte unido."
+        ),
+        "turbo_none_found": "No se detectaron uniones nuevas en Turbo. Únete primero y verifica.",
+        "turbo_refresh_btn": "⚡ Actualizar Turbo",
+        "create_title": (
+            "🚀 **Financiar tu canal o grupo**\n\n"
+            "💎 Saldo actual: `{bal}` pts\n"
+            "🔒 Recompensa suscripción obligatoria: `{forced_pts}` pts/miembro\n"
+            "📺 Recompensa suscripción lenta: `{slow_pts}` pts/miembro\n\n"
+            "Elige el tipo de campaña:"
+        ),
+        "mode_forced_btn": "🔒 Obligatoria ({pts} pts/miembro)",
+        "mode_slow_btn": "📺 Lenta ({pts} pts/miembro)",
+        "mode_forced_ar": "Obligatoria",
+        "mode_slow_ar": "Lenta",
+        "ask_chat_username": (
+            "➕ **Crear campaña ({mode_label})**\n\n"
+            "💎 Recompensa por miembro: `{reward}` pts\n"
+            "Envía el usuario público del canal o grupo así: `@username`\n\n"
+            "El bot debe ser admin allí. Escribe /cancel para cancelar."
+        ),
+        "no_campaigns_yet": "📋 Aún no tienes campañas de financiación.",
+        "my_campaigns_header": "📋 **Mis campañas**\n",
+        "mode_short_forced": "Obligatoria",
+        "mode_short_slow": "Lenta",
+        "campaign_item_line": (
+            "• **#{cid}** ({title}) — {mode_txt}\n"
+            "  Estado: `{status}` | Miembros: `{paid}/{target}` | Restante: `{rem}` pts"
+        ),
+        "send_valid_text": "Envía un texto válido o escribe /cancel para cancelar.",
+        "invalid_username_fmt": "Formato inválido. Envía un usuario público como @mychannel.",
+        "chat_not_found": "No se encontró el canal/grupo. Verifica que sea público.",
+        "not_channel_or_group": "Ese usuario no corresponde a un canal o grupo.",
+        "must_be_public": "El canal o grupo debe ser público y tener @username.",
+        "bot_must_be_admin": "Añade el bot como admin en el canal/grupo primero y reenvía el usuario.",
+        "ask_target_count": "¿Cuántos miembros deseas financiar? Envía un número entero de 1 a 100000.",
+        "invalid_target_num": "Envía un número entero positivo hasta 100000.",
+        "flow_expired": "La configuración expiró. Empieza de nuevo.",
+        "budget_too_high": "El presupuesto es muy alto. Reduce la cantidad de miembros.",
+        "insufficient_balance": (
+            "❌ **Puntos insuficientes**\n\n"
+            "• Costo necesario para `{target}` miembros × `{reward}` pts = `{budget}` pts.\n"
+            "• Saldo actual: `{balance}` pts (te faltan `{shortage}` pts).\n\n"
+            "⭐ Puedes **recargar puntos con Stars o Cripto** para financiar, o contactar al dueño del bot "
+            "{contact} o al desarrollador indicado en el bot."
+        ),
+        "campaign_created": (
+            "✅ Campaña `#{cid}` registrada con éxito.\n\n"
+            "• Miembros objetivo: `{target}`\n"
+            "• Recompensa por miembro: `{reward}`\n"
+            "• Costo reservado: `{budget}` pts\n"
+            "• Saldo restante: `{balance}` pts\n\n"
+            "La campaña está en revisión del admin y se activará al aprobarse."
+        ),
+    },
+    "fr": {
+        "banned": "🚫 Votre compte est suspendu pour l'utilisation du bot.",
+        "maintenance": "🛠 Le bot est actuellement en maintenance.",
+        "membership_create_req": "Validez les abonnements obligatoires avant de créer une campagne.",
+        "membership_api_err_create": " Vérification impossible pour au moins un canal ; prévenez l'admin.",
+        "membership_api_err": "Vérification impossible ; prévenez l'admin.",
+        "membership_req": "Rejoignez d'abord le canal et le groupe du bot.",
+        "forced_channels": "🔒 Pour continuer, veuillez rejoindre les canaux suivants :",
+        "check_subs_btn": "✅ Vérifier les abonnements",
+        "unable_continue": "Impossible de poursuivre.",
+        "unable_create": "Impossible de poursuivre la création.",
+        "refresh_btn": "🔄 Actualiser",
+        "home_btn": "🏠 Menu principal",
+        "no_channels": "Aucune chaîne disponible pour le moment ⏳",
+        "open_chat_btn": "📺 Ouvrir canal / groupe",
+        "verify_btn": "✅ Vérifier",
+        "next_skip_btn": "⏭ Suivant / Passer",
+        "report_btn": "🚩 Signaler",
+        "slow_title": "💫 **Gagner des points — Adhésion lente**\n\n",
+        "entity_label": "📺 Cible : **{title}**\n",
+        "reward_label": "✨ Récompense : **+{reward}** pts\n",
+        "progress_label": "📊 Progression : `{paid}/{target}`\n\n",
+        "slow_steps": (
+            "**Étapes :**\n"
+            "1️⃣ Ouvrez le lien et rejoignez le canal ou le groupe.\n"
+            "2️⃣ Appuyez sur **Vérifier** ou **Suivant / Passer**.\n\n"
+        ),
+        "balance_line": "💎 Solde : `{bal}` pts",
+        "turbo_title": "⚡ **Adhésion rapide (Turbo)**\n\n",
+        "turbo_channels": "📺 Canaux : `{count}`\n",
+        "turbo_total_reward": "✨ Récompense totale : `+{total}` pts\n\n",
+        "turbo_steps": (
+            "**Étapes :**\n"
+            "1️⃣ Rejoignez les canaux et groupes ci-dessous.\n"
+            "2️⃣ Appuyez sur **Vérifier les abonnements**.\n\n"
+        ),
+        "earn_hub_body": (
+            "💎 **Solde :** `{bal}` pts\n\n"
+            "Choisissez comment gagner des points 👇\n\n"
+            "📺 **Canaux** — adhésion lente (`+{slow_rew}` pts par cible)\n"
+            "⚡ **Turbo** — rapide jusqu'à 10 canaux/groupes\n"
+            "👥 **Inviter des amis** — `+{ref_rew}` pts par ami actif"
+        ),
+        "earn_channels_btn": "📺 Canaux",
+        "earn_turbo_btn": "⚡ Turbo",
+        "earn_invite_btn": "👥 Inviter des amis",
+        "campaign_unavailable": "Cette campagne n'est plus disponible.",
+        "self_campaign_err": "Vous ne pouvez pas valider votre propre campagne.",
+        "not_joined_yet": "Adhésion non détectée. Rejoignez d'abord puis appuyez sur Vérifier ou Suivant.",
+        "claim_already_or_full": "Déjà validé ou quota de membres atteint.",
+        "next_btn": "⏭ Suivant",
+        "claim_recorded": (
+            "✅ Abonnement vérifié et participation enregistrée.\n"
+            "Paiement après 24 h si vous restez membre (départ sous 24 h = retrait des points)."
+        ),
+        "next_channel_btn": "⏭ Canal suivant",
+        "turbo_claimed_ok": (
+            "✅ Participation enregistrée sur **{count}** canal(aux)/groupe(s) en Turbo.\n"
+            "Paiement automatique après 24 h si vous restez abonné."
+        ),
+        "turbo_none_found": "Aucune nouvelle adhésion Turbo détectée. Rejoignez d'abord puis vérifiez.",
+        "turbo_refresh_btn": "⚡ Actualiser Turbo",
+        "create_title": (
+            "🚀 **Financer votre canal ou groupe**\n\n"
+            "💎 Solde actuel : `{bal}` pts\n"
+            "🔒 Adhésion obligatoire : `{forced_pts}` pts/membre\n"
+            "📺 Adhésion lente : `{slow_pts}` pts/membre\n\n"
+            "Choisissez le type de campagne :"
+        ),
+        "mode_forced_btn": "🔒 Obligatoire ({pts} pts/membre)",
+        "mode_slow_btn": "📺 Lente ({pts} pts/membre)",
+        "mode_forced_ar": "Obligatoire",
+        "mode_slow_ar": "Lente",
+        "ask_chat_username": (
+            "➕ **Créer une campagne ({mode_label})**\n\n"
+            "💎 Récompense par membre : `{reward}` pts\n"
+            "Envoyez le @username public du canal ou groupe.\n\n"
+            "Le bot doit y être admin. Envoyez /cancel pour annuler."
+        ),
+        "no_campaigns_yet": "📋 Vous n'avez pas encore de campagne.",
+        "my_campaigns_header": "📋 **Mes campagnes**\n",
+        "mode_short_forced": "Obligatoire",
+        "mode_short_slow": "Lente",
+        "campaign_item_line": (
+            "• **#{cid}** ({title}) — {mode_txt}\n"
+            "  Statut : `{status}` | Membres : `{paid}/{target}` | Restant : `{rem}` pts"
+        ),
+        "send_valid_text": "Envoyez un texte valide ou /cancel pour annuler.",
+        "invalid_username_fmt": "Format invalide. Envoyez un @username public comme @mychannel.",
+        "chat_not_found": "Canal/groupe introuvable. Vérifiez qu'il est public.",
+        "not_channel_or_group": "Ce nom n'est ni un canal ni un groupe.",
+        "must_be_public": "Le canal ou groupe doit être public avec un @username.",
+        "bot_must_be_admin": "Ajoutez le bot comme admin dans le canal/groupe puis renvoyez le @username.",
+        "ask_target_count": "Combien de membres financer ? Envoyez un entier de 1 à 100000.",
+        "invalid_target_num": "Envoyez un entier positif jusqu'à 100000.",
+        "flow_expired": "Session expirée, recommencez.",
+        "budget_too_high": "Budget trop élevé. Réduisez le nombre de membres.",
+        "insufficient_balance": (
+            "❌ **Points insuffisants**\n\n"
+            "• Coût requis pour `{target}` membres × `{reward}` pts = `{budget}` pts.\n"
+            "• Solde actuel : `{balance}` pts (manque `{shortage}` pts).\n\n"
+            "⭐ Vous pouvez **recharger en Stars ou Crypto** pour financer, ou contacter le propriétaire "
+            "{contact} ou le développeur indiqué dans le bot."
+        ),
+        "campaign_created": (
+            "✅ Campagne `#{cid}` enregistrée.\n\n"
+            "• Membres ciblés : `{target}`\n"
+            "• Récompense / membre : `{reward}`\n"
+            "• Coût réservé : `{budget}` pts\n"
+            "• Solde restant : `{balance}` pts\n\n"
+            "En attente de validation admin."
+        ),
+    },
+    "ru": {
+        "banned": "🚫 Ваш аккаунт заблокирован для использования бота.",
+        "maintenance": "🛠 Бот временно на обслуживании.",
+        "membership_create_req": "Пройдите обязательную подписку перед созданием кампании.",
+        "membership_api_err_create": " Не удалось проверить подписку; сообщите администратору.",
+        "membership_api_err": "Не удалось проверить подписку; сообщите администратору.",
+        "membership_req": "Сначала вступите в канал и группу бота.",
+        "forced_channels": "🔒 Чтобы продолжить, подпишитесь на следующие каналы:",
+        "check_subs_btn": "✅ Проверить подписки",
+        "unable_continue": "Не удалось продолжить.",
+        "unable_create": "Не удалось продолжить создание.",
+        "refresh_btn": "🔄 Обновить",
+        "home_btn": "🏠 Главное меню",
+        "no_channels": "Сейчас нет доступных каналов ⏳",
+        "open_chat_btn": "📺 Открыть канал / группу",
+        "verify_btn": "✅ Проверить",
+        "next_skip_btn": "⏭ Далее / Пропустить",
+        "report_btn": "🚩 Жалоба",
+        "slow_title": "💫 **Заработок баллов — Плавный вход**\n\n",
+        "entity_label": "📺 Цель: **{title}**\n",
+        "reward_label": "✨ Награда: **+{reward}** балл.\n",
+        "progress_label": "📊 Прогресс: `{paid}/{target}`\n\n",
+        "slow_steps": (
+            "**Шаги:**\n"
+            "1️⃣ Откройте ссылку и вступите в канал или группу.\n"
+            "2️⃣ Нажмите **Проверить** или **Далее / Пропустить**.\n\n"
+        ),
+        "balance_line": "💎 Баланс: `{bal}` балл.",
+        "turbo_title": "⚡ **Быстрый вход (Turbo)**\n\n",
+        "turbo_channels": "📺 Каналов: `{count}`\n",
+        "turbo_total_reward": "✨ Общая награда: `+{total}` балл.\n\n",
+        "turbo_steps": (
+            "**Шаги:**\n"
+            "1️⃣ Вступите в каналы и группы ниже.\n"
+            "2️⃣ Нажмите **Проверить подписки**.\n\n"
+        ),
+        "earn_hub_body": (
+            "💎 **Баланс:** `{bal}` балл.\n\n"
+            "Выберите способ заработка баллов 👇\n\n"
+            "📺 **Каналы** — плавный вход (`+{slow_rew}` за цель)\n"
+            "⚡ **Turbo** — быстро до 10 каналов/групп\n"
+            "👥 **Пригласить друзей** — `+{ref_rew}` за активного друга"
+        ),
+        "earn_channels_btn": "📺 Каналы",
+        "earn_turbo_btn": "⚡ Turbo",
+        "earn_invite_btn": "👥 Пригласить друзей",
+        "campaign_unavailable": "Эта кампания больше недоступна.",
+        "self_campaign_err": "Нельзя выполнять собственную кампанию.",
+        "not_joined_yet": "Вступление не обнаружено. Сначала вступите и нажмите Проверить или Далее.",
+        "claim_already_or_full": "Задание уже выполнено или лимит участников исчерпан.",
+        "next_btn": "⏭ Далее",
+        "claim_recorded": (
+            "✅ Подписка подтверждена, участие записано.\n"
+            "Награда начисляется через 24 часа при сохранении подписки (выход до 24 ч списывает награду)."
+        ),
+        "next_channel_btn": "⏭ Следующий канал",
+        "turbo_claimed_ok": (
+            "✅ Засчитано вступление в **{count}** канал(ов)/групп(у) в Turbo.\n"
+            "Награды проверяются 24 часа и выплачиваются при сохранении подписки."
+        ),
+        "turbo_none_found": "Новых вступлений в Turbo не найдено. Сначала вступите и проверьте.",
+        "turbo_refresh_btn": "⚡ Обновить Turbo",
+        "create_title": (
+            "🚀 **Продвижение канала или группы**\n\n"
+            "💎 Текущий баланс: `{bal}` балл.\n"
+            "🔒 Обязательная подписка: `{forced_pts}` балл./уч.\n"
+            "📺 Плавный вход: `{slow_pts}` балл./уч.\n\n"
+            "Выберите тип кампании:"
+        ),
+        "mode_forced_btn": "🔒 Обязательная ({pts} балл./уч.)",
+        "mode_slow_btn": "📺 Плавная ({pts} балл./уч.)",
+        "mode_forced_ar": "Обязательная",
+        "mode_slow_ar": "Плавная",
+        "ask_chat_username": (
+            "➕ **Создание кампании ({mode_label})**\n\n"
+            "💎 Награда за участника: `{reward}` балл.\n"
+            "Отправьте публичный @username канала или группы.\n\n"
+            "Бот должен быть админом. Для отмены отправьте /cancel."
+        ),
+        "no_campaigns_yet": "📋 У вас пока нет кампаний продвижения.",
+        "my_campaigns_header": "📋 **Мои кампании**\n",
+        "mode_short_forced": "Обяз.",
+        "mode_short_slow": "Плавн.",
+        "campaign_item_line": (
+            "• **#{cid}** ({title}) — {mode_txt}\n"
+            "  Статус: `{status}` | Участники: `{paid}/{target}` | Остаток: `{rem}` балл."
+        ),
+        "send_valid_text": "Отправьте текст или /cancel для отмены.",
+        "invalid_username_fmt": "Неверный формат. Укажите публичный @username, например @mychannel.",
+        "chat_not_found": "Канал/группа не найдены. Убедитесь, что они публичные.",
+        "not_channel_or_group": "Это не канал и не группа.",
+        "must_be_public": "Канал или группа должны быть публичными с @username.",
+        "bot_must_be_admin": "Добавьте бота в админы канала/группы и отправьте @username снова.",
+        "ask_target_count": "Сколько участников нужно привлечь? Введите целое число от 1 до 100000.",
+        "invalid_target_num": "Введите положительное целое число до 100000.",
+        "flow_expired": "Время оформления вышло, начните заново.",
+        "budget_too_high": "Слишком большой бюджет. Уменьшите число участников.",
+        "insufficient_balance": (
+            "❌ **Недостаточно баллов**\n\n"
+            "• Нужно для `{target}` уч. × `{reward}` балл. = `{budget}` балл.\n"
+            "• Текущий баланс: `{balance}` балл. (не хватает `{shortage}`).\n\n"
+            "⭐ Вы можете **пополнить баллы через Stars или Крипту** для продвижения или написать владельцу "
+            "{contact} либо разработчику, указанному в боте."
+        ),
+        "campaign_created": (
+            "✅ Кампания `#{cid}` создана.\n\n"
+            "• Цель участников: `{target}`\n"
+            "• Награда за участника: `{reward}`\n"
+            "• Зарезервировано: `{budget}` балл.\n"
+            "• Остаток баланса: `{balance}` балл.\n\n"
+            "Ожидает проверки администратором."
+        ),
+    },
+    "tr": {
+        "banned": "🚫 Botu kullanma hesabınız askıya alındı.",
+        "maintenance": "🛠 Bot şu anda bakımda.",
+        "membership_create_req": "Kampanya oluşturmadan önce zorunlu abonelikleri tamamlayın.",
+        "membership_api_err_create": " En az bir üyelik doğrulanamadı; yöneticiye bildirin.",
+        "membership_api_err": "Üyelik doğrulanamadı; yöneticiye bildirin.",
+        "membership_req": "Önce botun kanal ve grubuna katılın.",
+        "forced_channels": "🔒 Devam etmek için lütfen şu kanallara katılın:",
+        "check_subs_btn": "✅ Abonelikleri Doğrula",
+        "unable_continue": "İsteğe devam edilemedi.",
+        "unable_create": "Kampanya oluşturma sürdürülemedi.",
+        "refresh_btn": "🔄 Yenile",
+        "home_btn": "🏠 Ana Menü",
+        "no_channels": "Şu an uygun kanal yok, daha sonra tekrar deneyin ⏳",
+        "open_chat_btn": "📺 Kanal / Grubu Aç",
+        "verify_btn": "✅ Doğrula",
+        "next_skip_btn": "⏭ Sonraki / Atla",
+        "report_btn": "🚩 Bildir",
+        "slow_title": "💫 **Puan Kazan — Yavaş Katılım**\n\n",
+        "entity_label": "📺 Hedef: **{title}**\n",
+        "reward_label": "✨ Ödül: **+{reward}** puan\n",
+        "progress_label": "📊 İlerleme: `{paid}/{target}`\n\n",
+        "slow_steps": (
+            "**Adımlar:**\n"
+            "1️⃣ Bağlantıyı açıp kanal veya gruba katılın.\n"
+            "2️⃣ **Doğrula** veya **Sonraki / Atla** butonuna basın.\n\n"
+        ),
+        "balance_line": "💎 Bakiye: `{bal}` puan",
+        "turbo_title": "⚡ **Hızlı Katılım (Turbo)**\n\n",
+        "turbo_channels": "📺 Kanallar: `{count}`\n",
+        "turbo_total_reward": "✨ Toplam ödül: `+{total}` puan\n\n",
+        "turbo_steps": (
+            "**Adımlar:**\n"
+            "1️⃣ Aşağıdaki kanal ve gruplara katılın.\n"
+            "2️⃣ **Abonelikleri Doğrula** butonuna basın.\n\n"
+        ),
+        "earn_hub_body": (
+            "💎 **Bakiye:** `{bal}` puan\n\n"
+            "Puan kazanma yöntemini seçin 👇\n\n"
+            "📺 **Kanallar** — yavaş katılım (`+{slow_rew}` puan / hedef)\n"
+            "⚡ **Turbo** — tek seferde 10 kanala/gruba kadar hızlı\n"
+            "👥 **Arkadaş Davet Et** — aktif arkadaş başına `+{ref_rew}` puan"
+        ),
+        "earn_channels_btn": "📺 Kanallar",
+        "earn_turbo_btn": "⚡ Turbo",
+        "earn_invite_btn": "👥 Arkadaş Davet Et",
+        "campaign_unavailable": "Bu kampanya artık aktif değil.",
+        "self_campaign_err": "Kendi kampanyanızı tamamlayamazsınız.",
+        "not_joined_yet": "Katılımınız henüz görünmüyor. Önce katılıp Doğrula veya Sonraki'ye basın.",
+        "claim_already_or_full": "Bu görev zaten alındı veya hedef sayı doldu.",
+        "next_btn": "⏭ Sonraki",
+        "claim_recorded": (
+            "✅ Katılımınız doğrulandı ve kaydedildi.\n"
+            "24 saat kalırsanız ödül ödenir (24 saat içinde ayrılırsanız puan düşülür)."
+        ),
+        "next_channel_btn": "⏭ Sonraki Kanal",
+        "turbo_claimed_ok": (
+            "✅ Turbo'da **{count}** kanal/grup katılımı kaydedildi.\n"
+            "24 saat içinde kontrol edilip otomatik ödenir."
+        ),
+        "turbo_none_found": "Yeni Turbo katılımı bulunamadı. Önce katılıp tekrar doğrulayın.",
+        "turbo_refresh_btn": "⚡ Turbo'yu Yenile",
+        "create_title": (
+            "🚀 **Kanal veya Grubunuzu Fonlayın**\n\n"
+            "💎 Mevcut bakiye: `{bal}` puan\n"
+            "🔒 Zorunlu katılım: `{forced_pts}` puan/üye\n"
+            "📺 Yavaş katılım: `{slow_pts}` puan/üye\n\n"
+            "Kampanya türünü seçin:"
+        ),
+        "mode_forced_btn": "🔒 Zorunlu ({pts} puan/üye)",
+        "mode_slow_btn": "📺 Yavaş ({pts} puan/üye)",
+        "mode_forced_ar": "Zorunlu Katılım",
+        "mode_slow_ar": "Yavaş Katılım",
+        "ask_chat_username": (
+            "➕ **Kampanya Oluştur ({mode_label})**\n\n"
+            "💎 Üye başı ödül: `{reward}` puan\n"
+            "Herkese açık kanal veya grup kullanıcı adını şöyle gönderin: `@username`\n\n"
+            "Bot orada yönetici olmalıdır. İptal için /cancel yazın."
+        ),
+        "no_campaigns_yet": "📋 Henüz fonlama kampanyanız yok.",
+        "my_campaigns_header": "📋 **Kampanyalarım**\n",
+        "mode_short_forced": "Zorunlu",
+        "mode_short_slow": "Yavaş",
+        "campaign_item_line": (
+            "• **#{cid}** ({title}) — {mode_txt}\n"
+            "  Durum: `{status}` | Üyeler: `{paid}/{target}` | Kalan: `{rem}` puan"
+        ),
+        "send_valid_text": "Geçerli bir metin gönderin veya /cancel yazın.",
+        "invalid_username_fmt": "Geçersiz biçim. @mychannel gibi genel kullanıcı adı gönderin.",
+        "chat_not_found": "Kanal/grup bulunamadı. Genel olduğundan emin olun.",
+        "not_channel_or_group": "Bu kullanıcı adı kanal veya gruba ait değil.",
+        "must_be_public": "Kanal veya grup genel olmalı ve @username içermelidir.",
+        "bot_must_be_admin": "Önce botu kanal/gruba yönetici ekleyin ve tekrar gönderin.",
+        "ask_target_count": "Kaç üye fonlansın? 1 ile 100000 arasında tam sayı gönderin.",
+        "invalid_target_num": "100000'e kadar pozitif tam sayı gönderin.",
+        "flow_expired": "Oturum süresi doldu, baştan başlayın.",
+        "budget_too_high": "Bütçe çok yüksek. Üye sayısını azaltın.",
+        "insufficient_balance": (
+            "❌ **Yetersiz Puan**\n\n"
+            "• `{target}` üye × `{reward}` puan = `{budget}` puan gerekli.\n"
+            "• Mevcut bakiye: `{balance}` puan (`{shortage}` puan eksik).\n\n"
+            "⭐ Fonlama için **Stars veya Kripto ile puan yükleyebilir** ya da bot sahibi "
+            "{contact} veya bottaki geliştirici ile iletişime geçebilirsiniz."
+        ),
+        "campaign_created": (
+            "✅ `#{cid}` numaralı kampanya kaydedildi.\n\n"
+            "• Hedef üye: `{target}`\n"
+            "• Üye başı ödül: `{reward}`\n"
+            "• Ayrılan tutar: `{budget}` puan\n"
+            "• Kalan bakiye: `{balance}` puan\n\n"
+            "Yönetici onayından sonra aktif olacaktır."
+        ),
+    },
+    "id": {
+        "banned": "🚫 Akun Anda diblokir dari penggunaan bot.",
+        "maintenance": "🛠 Bot sedang dalam pemeliharaan.",
+        "membership_create_req": "Selesaikan langganan wajib sebelum membuat kampanye.",
+        "membership_api_err_create": " Gagal memeriksa minimal satu langganan; beri tahu admin.",
+        "membership_api_err": "Gagal memeriksa langganan; beri tahu admin.",
+        "membership_req": "Gabung ke kanal dan grup bot terlebih dahulu.",
+        "forced_channels": "🔒 Untuk melanjutkan, silakan bergabung ke kanal berikut:",
+        "check_subs_btn": "✅ Cek Langganan",
+        "unable_continue": "Tidak dapat melanjutkan.",
+        "unable_create": "Tidak dapat melanjutkan pembuatan kampanye.",
+        "refresh_btn": "🔄 Segarkan",
+        "home_btn": "🏠 Menu Utama",
+        "no_channels": "Belum ada kanal tersedia saat ini ⏳",
+        "open_chat_btn": "📺 Buka Kanal / Grup",
+        "verify_btn": "✅ Verifikasi",
+        "next_skip_btn": "⏭ Berikutnya / Lewati",
+        "report_btn": "🚩 Laporkan",
+        "slow_title": "💫 **Kumpulkan Poin — Gabung Lambat**\n\n",
+        "entity_label": "📺 Target: **{title}**\n",
+        "reward_label": "✨ Hadiah: **+{reward}** poin\n",
+        "progress_label": "📊 Progres: `{paid}/{target}`\n\n",
+        "slow_steps": (
+            "**Langkah:**\n"
+            "1️⃣ Buka tautan dan gabung ke kanal atau grup.\n"
+            "2️⃣ Tekan **Verifikasi** atau **Berikutnya / Lewati**.\n\n"
+        ),
+        "balance_line": "💎 Saldo: `{bal}` poin",
+        "turbo_title": "⚡ **Gabung Cepat (Turbo)**\n\n",
+        "turbo_channels": "📺 Kanal: `{count}`\n",
+        "turbo_total_reward": "✨ Total hadiah: `+{total}` poin\n\n",
+        "turbo_steps": (
+            "**Langkah:**\n"
+            "1️⃣ Gabung ke kanal dan grup di bawah.\n"
+            "2️⃣ Tekan **Cek Langganan** untuk klaim bersama.\n\n"
+        ),
+        "earn_hub_body": (
+            "💎 **Saldo:** `{bal}` poin\n\n"
+            "Pilih cara mengumpulkan poin 👇\n\n"
+            "📺 **Kanal** — gabung lambat (`+{slow_rew}` poin / target)\n"
+            "⚡ **Turbo** — cepat hingga 10 kanal/grup sekaligus\n"
+            "👥 **Undang Teman** — `+{ref_rew}` poin / teman aktif"
+        ),
+        "earn_channels_btn": "📺 Kanal",
+        "earn_turbo_btn": "⚡ Turbo",
+        "earn_invite_btn": "👥 Undang Teman",
+        "campaign_unavailable": "Kampanye ini sudah tidak tersedia.",
+        "self_campaign_err": "Anda tidak bisa mengerjakan kampanye sendiri.",
+        "not_joined_yet": "Keanggotaan belum terdeteksi. Gabung dulu lalu tekan Verifikasi atau Berikutnya.",
+        "claim_already_or_full": "Tugas sudah diklaim atau kuota anggota sudah penuh.",
+        "next_btn": "⏭ Berikutnya",
+        "claim_recorded": (
+            "✅ Keanggotaan terverifikasi dan partisipasi tercatat.\n"
+            "Hadiah cair setelah 24 jam jika tetap bergabung (keluar <24 jam akan memotong poin)."
+        ),
+        "next_channel_btn": "⏭ Kanal Berikutnya",
+        "turbo_claimed_ok": (
+            "✅ Tercatat bergabung di **{count}** kanal/grup pada Turbo.\n"
+            "Hadiah dicek dalam 24 jam dan cair otomatis jika tetap bergabung."
+        ),
+        "turbo_none_found": "Belum ada gabungan baru di Turbo. Gabung dulu lalu cek lagi.",
+        "turbo_refresh_btn": "⚡ Segarkan Turbo",
+        "create_title": (
+            "🚀 **Danai Kanal atau Grup Anda**\n\n"
+            "💎 Saldo saat ini: `{bal}` poin\n"
+            "🔒 Gabung wajib: `{forced_pts}` poin/anggota\n"
+            "📺 Gabung lambat: `{slow_pts}` poin/anggota\n\n"
+            "Pilih jenis kampanye:"
+        ),
+        "mode_forced_btn": "🔒 Wajib ({pts} poin/anggota)",
+        "mode_slow_btn": "📺 Lambat ({pts} poin/anggota)",
+        "mode_forced_ar": "Gabung Wajib",
+        "mode_slow_ar": "Gabung Lambat",
+        "ask_chat_username": (
+            "➕ **Buat Kampanye ({mode_label})**\n\n"
+            "💎 Hadiah per anggota: `{reward}` poin\n"
+            "Kirim username publik kanal atau grup seperti: `@username`\n\n"
+            "Bot harus jadi admin di sana. Kirim /cancel untuk batal."
+        ),
+        "no_campaigns_yet": "📋 Anda belum memiliki kampanye pendanaan.",
+        "my_campaigns_header": "📋 **Kampanye Saya**\n",
+        "mode_short_forced": "Wajib",
+        "mode_short_slow": "Lambat",
+        "campaign_item_line": (
+            "• **#{cid}** ({title}) — {mode_txt}\n"
+            "  Status: `{status}` | Anggota: `{paid}/{target}` | Sisa: `{rem}` poin"
+        ),
+        "send_valid_text": "Kirim teks yang valid atau /cancel untuk batal.",
+        "invalid_username_fmt": "Format tidak valid. Kirim @username publik seperti @mychannel.",
+        "chat_not_found": "Kanal/grup tidak ditemukan. Pastikan bersifat publik.",
+        "not_channel_or_group": "Username ini bukan kanal atau grup.",
+        "must_be_public": "Kanal atau grup harus publik dan punya @username.",
+        "bot_must_be_admin": "Jadikan bot admin di kanal/grup dulu lalu kirim ulang username.",
+        "ask_target_count": "Berapa anggota yang ingin didanai? Kirim angka bulat 1 sampai 100000.",
+        "invalid_target_num": "Kirim angka bulat positif maksimal 100000.",
+        "flow_expired": "Sesi berakhir, silakan mulai ulang.",
+        "budget_too_high": "Anggaran terlalu besar. Kurangi jumlah anggota.",
+        "insufficient_balance": (
+            "❌ **Poin Tidak Cukup**\n\n"
+            "• Biaya untuk `{target}` anggota × `{reward}` poin = `{budget}` poin.\n"
+            "• Saldo saat ini: `{balance}` poin (kurang `{shortage}` poin).\n\n"
+            "⭐ Anda bisa **top-up poin via Stars atau Kripto** untuk pendanaan, atau hubungi pemilik bot "
+            "{contact} maupun pengembang di bot."
+        ),
+        "campaign_created": (
+            "✅ Kampanye `#{cid}` berhasil dibuat.\n\n"
+            "• Target anggota: `{target}`\n"
+            "• Hadiah / anggota: `{reward}`\n"
+            "• Dana ditahan: `{budget}` poin\n"
+            "• Sisa saldo: `{balance}` poin\n\n"
+            "Menunggu persetujuan admin untuk aktif."
+        ),
+    },
+    "pt": {
+        "banned": "🚫 Sua conta está suspensa para usar o bot.",
+        "maintenance": "🛠 O bot está em manutenção no momento.",
+        "membership_create_req": "Conclua as inscrições obrigatórias antes de criar uma campanha.",
+        "membership_api_err_create": " Falha ao verificar ao menos uma inscrição; avise o admin.",
+        "membership_api_err": "Falha ao verificar inscrição; avise o admin.",
+        "membership_req": "Entre primeiro no canal e grupo do bot.",
+        "forced_channels": "🔒 Para continuar, entre nos canais a seguir:",
+        "check_subs_btn": "✅ Verificar inscrições",
+        "unable_continue": "Não foi possível continuar.",
+        "unable_create": "Não foi possível continuar a criação.",
+        "refresh_btn": "🔄 Atualizar",
+        "home_btn": "🏠 Menu principal",
+        "no_channels": "Nenhum canal disponível no momento ⏳",
+        "open_chat_btn": "📺 Abrir canal / grupo",
+        "verify_btn": "✅ Verificar",
+        "next_skip_btn": "⏭ Próximo / Pular",
+        "report_btn": "🚩 Denunciar",
+        "slow_title": "💫 **Ganhar pontos — Entrada lenta**\n\n",
+        "entity_label": "📺 Destino: **{title}**\n",
+        "reward_label": "✨ Recompensa: **+{reward}** pts\n",
+        "progress_label": "📊 Progresso: `{paid}/{target}`\n\n",
+        "slow_steps": (
+            "**Passos:**\n"
+            "1️⃣ Abra o link e entre no canal ou grupo.\n"
+            "2️⃣ Toque em **Verificar** ou **Próximo / Pular**.\n\n"
+        ),
+        "balance_line": "💎 Saldo: `{bal}` pts",
+        "turbo_title": "⚡ **Entrada rápida (Turbo)**\n\n",
+        "turbo_channels": "📺 Canais: `{count}`\n",
+        "turbo_total_reward": "✨ Recompensa total: `+{total}` pts\n\n",
+        "turbo_steps": (
+            "**Passos:**\n"
+            "1️⃣ Entre nos canais e grupos abaixo.\n"
+            "2️⃣ Toque em **Verificar inscrições**.\n\n"
+        ),
+        "earn_hub_body": (
+            "💎 **Saldo:** `{bal}` pts\n\n"
+            "Escolha como ganhar pontos 👇\n\n"
+            "📺 **Canais** — entrada lenta (`+{slow_rew}` pts por alvo)\n"
+            "⚡ **Turbo** — rápido até 10 canais/grupos\n"
+            "👥 **Convidar amigos** — `+{ref_rew}` pts por amigo ativo"
+        ),
+        "earn_channels_btn": "📺 Canais",
+        "earn_turbo_btn": "⚡ Turbo",
+        "earn_invite_btn": "👥 Convidar amigos",
+        "campaign_unavailable": "Esta campanha não está mais disponível.",
+        "self_campaign_err": "Você não pode concluir sua própria campanha.",
+        "not_joined_yet": "Entrada não detectada. Entre primeiro e toque em Verificar ou Próximo.",
+        "claim_already_or_full": "Tarefa já reivindicada ou limite atingido.",
+        "next_btn": "⏭ Próximo",
+        "claim_recorded": (
+            "✅ Inscrição verificada e participação registrada.\n"
+            "Pago após 24 h se permanecer (sair em <24 h desconta os pontos)."
+        ),
+        "next_channel_btn": "⏭ Próximo canal",
+        "turbo_claimed_ok": (
+            "✅ Entrada registrada em **{count}** canal(is)/grupo(s) no Turbo.\n"
+            "Revisado em 24 h e pago automaticamente se permanecer."
+        ),
+        "turbo_none_found": "Nenhuma nova entrada no Turbo. Entre primeiro e verifique.",
+        "turbo_refresh_btn": "⚡ Atualizar Turbo",
+        "create_title": (
+            "🚀 **Impulsionar seu canal ou grupo**\n\n"
+            "💎 Saldo atual: `{bal}` pts\n"
+            "🔒 Entrada obrigatória: `{forced_pts}` pts/membro\n"
+            "📺 Entrada lenta: `{slow_pts}` pts/membro\n\n"
+            "Escolha o tipo de campanha:"
+        ),
+        "mode_forced_btn": "🔒 Obrigatória ({pts} pts/membro)",
+        "mode_slow_btn": "📺 Lenta ({pts} pts/membro)",
+        "mode_forced_ar": "Obrigatória",
+        "mode_slow_ar": "Lenta",
+        "ask_chat_username": (
+            "➕ **Criar campanha ({mode_label})**\n\n"
+            "💎 Recompensa por membro: `{reward}` pts\n"
+            "Envie o @username público do canal ou grupo.\n\n"
+            "O bot deve ser admin lá. Envie /cancel para cancelar."
+        ),
+        "no_campaigns_yet": "📋 Você ainda não tem campanhas.",
+        "my_campaigns_header": "📋 **Minhas campanhas**\n",
+        "mode_short_forced": "Obrig.",
+        "mode_short_slow": "Lenta",
+        "campaign_item_line": (
+            "• **#{cid}** ({title}) — {mode_txt}\n"
+            "  Status: `{status}` | Membros: `{paid}/{target}` | Restante: `{rem}` pts"
+        ),
+        "send_valid_text": "Envie um texto válido ou /cancel para cancelar.",
+        "invalid_username_fmt": "Formato inválido. Envie um @username público como @mychannel.",
+        "chat_not_found": "Canal/grupo não encontrado. Verifique se é público.",
+        "not_channel_or_group": "Este @username não é canal nem grupo.",
+        "must_be_public": "O canal ou grupo deve ser público com @username.",
+        "bot_must_be_admin": "Adicione o bot como admin no canal/grupo e reenvie.",
+        "ask_target_count": "Quantos membros impulsionar? Envie um inteiro de 1 a 100000.",
+        "invalid_target_num": "Envie um número inteiro positivo até 100000.",
+        "flow_expired": "Sessão expirada, comece novamente.",
+        "budget_too_high": "Orçamento muito alto. Reduza a quantidade de membros.",
+        "insufficient_balance": (
+            "❌ **Pontos insuficientes**\n\n"
+            "• Custo para `{target}` membros × `{reward}` pts = `{budget}` pts.\n"
+            "• Saldo atual: `{balance}` pts (faltam `{shortage}` pts).\n\n"
+            "⭐ Você pode **recarregar com Stars ou Cripto** para impulsionar, ou falar com o dono "
+            "{contact} ou o desenvolvedor no bot."
+        ),
+        "campaign_created": (
+            "✅ Campanha `#{cid}` registrada.\n\n"
+            "• Meta de membros: `{target}`\n"
+            "• Recompensa / membro: `{reward}`\n"
+            "• Reservado: `{budget}` pts\n"
+            "• Saldo restante: `{balance}` pts\n\n"
+            "Aguardando aprovação do admin."
+        ),
+    },
+    "fa": {
+        "banned": "🚫 حساب شما برای استفاده از ربات مسدود شده است.",
+        "maintenance": "🛠 ربات در حال حاضر در حالت تعمیر و نگهداری است.",
+        "membership_create_req": "پیش از ایجاد حمایت، عضویت‌های اجباری را کامل کنید.",
+        "membership_api_err_create": " بررسی عضویت حداقل یک مورد ناموفق بود؛ به مدیر اطلاع دهید.",
+        "membership_api_err": "بررسی عضویت ناموفق بود؛ به مدیر اطلاع دهید.",
+        "membership_req": "ابتدا در کانال و گروه ربات عضو شوید.",
+        "forced_channels": "🔒 برای ادامه، لطفاً در کانال‌های زیر عضو شوید:",
+        "check_subs_btn": "✅ بررسی عضویت‌ها",
+        "unable_continue": "امکان ادامه درخواست وجود ندارد.",
+        "unable_create": "امکان ادامه ایجاد حمایت وجود ندارد.",
+        "refresh_btn": "🔄 بروزرسانی",
+        "home_btn": "🏠 منوی اصلی",
+        "no_channels": "در حال حاضر کانالی موجود نیست ⏳",
+        "open_chat_btn": "📺 باز کردن کانال / گروه",
+        "verify_btn": "✅ بررسی",
+        "next_skip_btn": "⏭ بعدی / رد کردن",
+        "report_btn": "🚩 گزارش",
+        "slow_title": "💫 **کسب امتیاز — عضویت عادی**\n\n",
+        "entity_label": "📺 مقصد: **{title}**\n",
+        "reward_label": "✨ پاداش: **+{reward}** امتیاز\n",
+        "progress_label": "📊 پیشرفت: `{paid}/{target}`\n\n",
+        "slow_steps": (
+            "**مراحل:**\n"
+            "1️⃣ لینک را باز کرده و عضو کانال یا گروه شوید.\n"
+            "2️⃣ دکمه **بررسی** یا **بعدی / رد کردن** را بزنید.\n\n"
+        ),
+        "balance_line": "💎 موجودی: `{bal}` امتیاز",
+        "turbo_title": "⚡ **عضویت سریع (توربو)**\n\n",
+        "turbo_channels": "📺 تعداد کانال‌ها: `{count}`\n",
+        "turbo_total_reward": "✨ مجموع پاداش: `+{total}` امتیاز\n\n",
+        "turbo_steps": (
+            "**مراحل:**\n"
+            "1️⃣ در کانال‌ها و گروه‌های زیر عضو شوید.\n"
+            "2️⃣ دکمه **بررسی عضویت‌ها** را بزنید.\n\n"
+        ),
+        "earn_hub_body": (
+            "💎 **موجودی:** `{bal}` امتیاز\n\n"
+            "روش کسب امتیاز را انتخاب کنید 👇\n\n"
+            "📺 **کانال‌ها** — عضویت عادی (`+{slow_rew}` امتیاز برای هر مورد)\n"
+            "⚡ **توربو** — سریع تا ۱۰ کانال/گروه هم‌زمان\n"
+            "👥 **دعوت دوستان** — `+{ref_rew}` امتیاز برای هر دوست فعال"
+        ),
+        "earn_channels_btn": "📺 کانال‌ها",
+        "earn_turbo_btn": "⚡ توربو",
+        "earn_invite_btn": "👥 دعوت دوستان",
+        "campaign_unavailable": "این حمایت دیگر فعال نیست.",
+        "self_campaign_err": "نمی‌توانید حمایت خودتان را انجام دهید.",
+        "not_joined_yet": "عضویت شما هنوز ثبت نشده است. ابتدا عضو شوید و سپس بررسی یا بعدی را بزنید.",
+        "claim_already_or_full": "این مورد قبلاً ثبت شده یا ظرفیت تکمیل شده است.",
+        "next_btn": "⏭ بعدی",
+        "claim_recorded": (
+            "✅ عضویت شما تأیید و ثبت شد.\n"
+            "پاداش پس از ۲۴ ساعت در صورت ماندن واریز می‌شود (خروج قبل از ۲۴ ساعت باعث کسر امتیاز می‌شود)."
+        ),
+        "next_channel_btn": "⏭ کانال بعدی",
+        "turbo_claimed_ok": (
+            "✅ عضویت شما در **{count}** کانال/گروه در توربو ثبت شد.\n"
+            "پاداش‌ها ظرف ۲۴ ساعت بررسی و در صورت ماندن واریز می‌شوند."
+        ),
+        "turbo_none_found": "عضویت جدیدی در توربو یافت نشد. ابتدا عضو شوید و دوباره بررسی کنید.",
+        "turbo_refresh_btn": "⚡ بروزرسانی توربو",
+        "create_title": (
+            "🚀 **حمایت از کانال یا گروه شما**\n\n"
+            "💎 موجودی فعلی: `{bal}` امتیاز\n"
+            "🔒 عضویت اجباری: `{forced_pts}` امتیاز/عضو\n"
+            "📺 عضویت عادی: `{slow_pts}` امتیاز/عضو\n\n"
+            "نوع حمایت را انتخاب کنید:"
+        ),
+        "mode_forced_btn": "🔒 اجباری ({pts} امتیاز/عضو)",
+        "mode_slow_btn": "📺 عادی ({pts} امتیاز/عضو)",
+        "mode_forced_ar": "عضویت اجباری",
+        "mode_slow_ar": "عضویت عادی",
+        "ask_chat_username": (
+            "➕ **ایجاد حمایت ({mode_label})**\n\n"
+            "💎 پاداش هر عضو: `{reward}` امتیاز\n"
+            "آیدی عمومی کانال یا گروه را به این شکل بفرستید: `@username`\n\n"
+            "ربات باید ادمین باشد. برای لغو /cancel بفرستید."
+        ),
+        "no_campaigns_yet": "📋 شما هنوز هیچ حمایت فعالی ثبت نکرده‌اید.",
+        "my_campaigns_header": "📋 **حمایت‌های من**\n",
+        "mode_short_forced": "اجباری",
+        "mode_short_slow": "عادی",
+        "campaign_item_line": (
+            "• **#{cid}** ({title}) — {mode_txt}\n"
+            "  وضعیت: `{status}` | اعضا: `{paid}/{target}` | باقی‌مانده: `{rem}` امتیاز"
+        ),
+        "send_valid_text": "متن معتبر بفرستید یا برای لغو /cancel بزنید.",
+        "invalid_username_fmt": "فرمت نامعتبر است. آیدی عمومی مانند @mychannel بفرستید.",
+        "chat_not_found": "کانال/گروه پیدا نشد. عمومی بودن آن را بررسی کنید.",
+        "not_channel_or_group": "این شناسه کانال یا گروه نیست.",
+        "must_be_public": "کانال یا گروه باید عمومی و دارای @username باشد.",
+        "bot_must_be_admin": "ابتدا ربات را در کانال/گروه ادمین کنید و دوباره بفرستید.",
+        "ask_target_count": "چند عضو نیاز دارید؟ عدد صحیح از ۱ تا ۱۰۰۰۰۰ بفرستید.",
+        "invalid_target_num": "عدد صحیح مثبت تا ۱۰۰۰۰۰ بفرستید.",
+        "flow_expired": "مهلت ثبت تمام شد، از نو شروع کنید.",
+        "budget_too_high": "بودجه بسیار زیاد است. تعداد اعضا را کمتر کنید.",
+        "insufficient_balance": (
+            "❌ **امتیاز کافی نیست**\n\n"
+            "• هزینه برای `{target}` عضو × `{reward}` امتیاز = `{budget}` امتیاز.\n"
+            "• موجودی فعلی: `{balance}` امتیاز (`{shortage}` امتیاز کم دارید).\n\n"
+            "⭐ می‌توانید برای حمایت **با Stars یا ارز دیجیتال شارژ کنید** یا با مالک ربات "
+            "{contact} یا توسعه‌دهنده ذکرشده در ربات تماس بگیرید."
+        ),
+        "campaign_created": (
+            "✅ حمایت شماره `#{cid}` با موفقیت ثبت شد.\n\n"
+            "• تعداد اعضای درخواستی: `{target}`\n"
+            "• پاداش هر عضو: `{reward}`\n"
+            "• مبلغ مسدودشده: `{budget}` امتیاز\n"
+            "• موجودی باقیمانده: `{balance}` امتیاز\n\n"
+            "در انتظار تأیید مدیر برای فعال‌سازی است."
+        ),
+    },
+    "de": {
+        "banned": "🚫 Ihr Konto ist für die Nutzung des Bots gesperrt.",
+        "maintenance": "🛠 Der Bot befindet sich derzeit in Wartung.",
+        "membership_create_req": "Schließen Sie Pflicht-Abos ab, bevor Sie eine Kampagne erstellen.",
+        "membership_api_err_create": " Mindestens ein Abo konnte nicht geprüft werden; Admin informieren.",
+        "membership_api_err": "Abo konnte nicht geprüft werden; Admin informieren.",
+        "membership_req": "Treten Sie zuerst dem Kanal und der Gruppe des Bots bei.",
+        "forced_channels": "🔒 Um fortzufahren, treten Sie bitte folgenden Kanälen bei:",
+        "check_subs_btn": "✅ Abos überprüfen",
+        "unable_continue": "Anfrage konnte nicht fortgesetzt werden.",
+        "unable_create": "Kampagnenerstellung nicht möglich.",
+        "refresh_btn": "🔄 Aktualisieren",
+        "home_btn": "🏠 Hauptmenü",
+        "no_channels": "Derzeit keine Kanäle verfügbar ⏳",
+        "open_chat_btn": "📺 Kanal / Gruppe öffnen",
+        "verify_btn": "✅ Prüfen",
+        "next_skip_btn": "⏭ Weiter / Überspringen",
+        "report_btn": "🚩 Melden",
+        "slow_title": "💫 **Punkte sammeln — Langsamer Beitritt**\n\n",
+        "entity_label": "📺 Ziel: **{title}**\n",
+        "reward_label": "✨ Belohnung: **+{reward}** Pkt.\n",
+        "progress_label": "📊 Fortschritt: `{paid}/{target}`\n\n",
+        "slow_steps": (
+            "**Schritte:**\n"
+            "1️⃣ Link öffnen und Kanal oder Gruppe beitreten.\n"
+            "2️⃣ **Prüfen** oder **Weiter / Überspringen** drücken.\n\n"
+        ),
+        "balance_line": "💎 Guthaben: `{bal}` Pkt.",
+        "turbo_title": "⚡ **Schneller Beitritt (Turbo)**\n\n",
+        "turbo_channels": "📺 Kanäle: `{count}`\n",
+        "turbo_total_reward": "✨ Gesamtlohnung: `+{total}` Pkt.\n\n",
+        "turbo_steps": (
+            "**Schritte:**\n"
+            "1️⃣ Treten Sie den Kanälen und Gruppen unten bei.\n"
+            "2️⃣ Drücken Sie **Abos überprüfen**.\n\n"
+        ),
+        "earn_hub_body": (
+            "💎 **Guthaben:** `{bal}` Pkt.\n\n"
+            "Wählen Sie eine Option zum Punktesammeln 👇\n\n"
+            "📺 **Kanäle** — langsamer Beitritt (`+{slow_rew}` Pkt./Ziel)\n"
+            "⚡ **Turbo** — schnell bis zu 10 Kanäle/Gruppen\n"
+            "👥 **Freunde einladen** — `+{ref_rew}` Pkt./aktivem Freund"
+        ),
+        "earn_channels_btn": "📺 Kanäle",
+        "earn_turbo_btn": "⚡ Turbo",
+        "earn_invite_btn": "👥 Freunde einladen",
+        "campaign_unavailable": "Diese Kampagne ist nicht mehr verfügbar.",
+        "self_campaign_err": "Sie können Ihre eigene Kampagne nicht abschließen.",
+        "not_joined_yet": "Beitritt noch nicht erkannt. Zuerst beitreten, dann Prüfen oder Weiter.",
+        "claim_already_or_full": "Aufgabe bereits beansprucht oder Ziel erreicht.",
+        "next_btn": "⏭ Weiter",
+        "claim_recorded": (
+            "✅ Beitritt geprüft und Teilnahme gespeichert.\n"
+            "Auszahlung nach 24 Std. bei Verbleib (Austritt <24 Std. zieht Punkte ab)."
+        ),
+        "next_channel_btn": "⏭ Nächster Kanal",
+        "turbo_claimed_ok": (
+            "✅ Beitritt in **{count}** Kanal/Kanälen/Gruppe(n) im Turbo erfasst.\n"
+            "Wird in 24 Std. geprüft und automatisch gutgeschrieben."
+        ),
+        "turbo_none_found": "Keine neuen Turbo-Beitritte erkannt. Zuerst beitreten und prüfen.",
+        "turbo_refresh_btn": "⚡ Turbo aktualisieren",
+        "create_title": (
+            "🚀 **Kanal oder Gruppe fördern**\n\n"
+            "💎 Aktuelles Guthaben: `{bal}` Pkt.\n"
+            "🔒 Pflicht-Beitritt: `{forced_pts}` Pkt./Mitglied\n"
+            "📺 Langsamer Beitritt: `{slow_pts}` Pkt./Mitglied\n\n"
+            "Kampagnentyp wählen:"
+        ),
+        "mode_forced_btn": "🔒 Pflicht ({pts} Pkt./Mitglied)",
+        "mode_slow_btn": "📺 Langsam ({pts} Pkt./Mitglied)",
+        "mode_forced_ar": "Pflicht-Beitritt",
+        "mode_slow_ar": "Langsamer Beitritt",
+        "ask_chat_username": (
+            "➕ **Kampagne erstellen ({mode_label})**\n\n"
+            "💎 Belohnung pro Mitglied: `{reward}` Pkt.\n"
+            "Senden Sie den öffentlichen @username so: `@username`\n\n"
+            "Der Bot muss dort Admin sein. /cancel zum Abbrechen."
+        ),
+        "no_campaigns_yet": "📋 Sie haben noch keine Kampagnen.",
+        "my_campaigns_header": "📋 **Meine Kampagnen**\n",
+        "mode_short_forced": "Pflicht",
+        "mode_short_slow": "Langsam",
+        "campaign_item_line": (
+            "• **#{cid}** ({title}) — {mode_txt}\n"
+            "  Status: `{status}` | Mitglieder: `{paid}/{target}` | Offen: `{rem}` Pkt."
+        ),
+        "send_valid_text": "Senden Sie gültigen Text oder /cancel zum Abbrechen.",
+        "invalid_username_fmt": "Ungültiges Format. Senden Sie einen öffentlichen @username wie @mychannel.",
+        "chat_not_found": "Kanal/Gruppe nicht gefunden. Prüfen Sie, ob öffentlich.",
+        "not_channel_or_group": "Dieser Username ist weder Kanal noch Gruppe.",
+        "must_be_public": "Kanal oder Gruppe muss öffentlich sein und @username haben.",
+        "bot_must_be_admin": "Fügen Sie den Bot zuerst als Admin hinzu und senden Sie erneut.",
+        "ask_target_count": "Wie viele Mitglieder fördern? Ganze Zahl von 1 bis 100000 senden.",
+        "invalid_target_num": "Senden Sie eine positive ganze Zahl bis 100000.",
+        "flow_expired": "Vorgang abgelaufen, bitte neu starten.",
+        "budget_too_high": "Budget zu hoch. Verringern Sie die Mitgliederzahl.",
+        "insufficient_balance": (
+            "❌ **Nicht genügend Punkte**\n\n"
+            "• Benötigt für `{target}` Mitglieder × `{reward}` Pkt. = `{budget}` Pkt.\n"
+            "• Aktuelles Guthaben: `{balance}` Pkt. (es fehlen `{shortage}` Pkt.).\n\n"
+            "⭐ Sie können **über Stars oder Krypto aufladen** oder den Inhaber "
+            "{contact} bzw. den Entwickler im Bot kontaktieren."
+        ),
+        "campaign_created": (
+            "✅ Kampagne `#{cid}` erstellt.\n\n"
+            "• Zielmitglieder: `{target}`\n"
+            "• Belohnung / Mitglied: `{reward}`\n"
+            "• Reserviert: `{budget}` Pkt.\n"
+            "• Verbleibendes Guthaben: `{balance}` Pkt.\n\n"
+            "Wartet auf Admin-Freigabe."
+        ),
+    },
+}
+
+
+def resolve_user_lang(language_code: str | None) -> str:
+    if not language_code:
+        return "ar"
+    code = language_code.strip().lower().replace("_", "-")
+    base = code.split("-", 1)[0]
+    if base in SUPPORTED_LANGUAGES:
+        return base
+    return "ar"
+
+
+def _get_lang(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
+    cached = context.user_data.get("lang")
+    if isinstance(cached, str) and cached in TRANSLATIONS:
+        return cached
+    tg_user = update.effective_user
+    lang = resolve_user_lang(tg_user.language_code if tg_user else None)
+    context.user_data["lang"] = lang
+    return lang
+
+
+def tr(lang: str, key: str, **kwargs: object) -> str:
+    pack = TRANSLATIONS.get(lang) or TRANSLATIONS["ar"]
+    template = pack.get(key) or TRANSLATIONS["ar"].get(key, "")
+    if kwargs:
+        try:
+            return template.format(**kwargs)
+        except KeyError:
+            return template
+    return template
+
 
 def _get_admin_id(context: ContextTypes.DEFAULT_TYPE) -> int | None:
     admin_id = context.application.bot_data.get("admin_id")
@@ -180,24 +1346,25 @@ async def _check_access(
     admin_id: int | None,
     db: Database,
     context: ContextTypes.DEFAULT_TYPE,
+    lang: str = "ar",
     *,
     maintenance_for_memberships: bool = False,
 ) -> tuple[bool, str | None, InlineKeyboardMarkup | None]:
     if await db.is_banned(user_id):
-        return False, "🚫 حسابك موقوف عن استخدام البوت.", None
+        return False, tr(lang, "banned"), None
 
     if admin_id is None or user_id != admin_id:
         if (await db.get_setting("maintenance", "0")) == "1":
-            return False, "🛠 البوت في وضع الصيانة حاليًا.", None
+            return False, tr(lang, "maintenance"), None
 
         ok, _, api_error = await check_user_memberships(user_id, context, db)
         if not ok:
             if maintenance_for_memberships:
-                msg = "يجب استكمال الاشتراك الإجباري قبل متابعة إنشاء التمويل."
+                msg = tr(lang, "membership_create_req")
                 if api_error:
-                    msg += " تعذر التحقق من إحدى الجهات؛ يرجى إبلاغ المدير."
+                    msg += tr(lang, "membership_api_err_create")
             else:
-                msg = "تعذر التحقق من الاشتراك؛ يرجى إبلاغ المدير." if api_error else "يجب الاشتراك في القناة والمجموعة الخاصة بالبوت أولًا."
+                msg = tr(lang, "membership_api_err") if api_error else tr(lang, "membership_req")
             return False, msg, await build_membership_keyboard(db)
 
         forced_list = await db.list_active_forced_campaigns(limit=15)
@@ -212,8 +1379,8 @@ async def _check_access(
                 )
         if missing_forced:
             rows = [[btn] for btn in missing_forced]
-            rows.append([InlineKeyboardButton("✅ تحقق من الاشتراكات", callback_data="membership:check")])
-            return False, "🔒 للمتابعة، يرجى الاشتراك في القنوات التالية:", InlineKeyboardMarkup(rows)
+            rows.append([InlineKeyboardButton(tr(lang, "check_subs_btn"), callback_data="membership:check")])
+            return False, tr(lang, "forced_channels"), InlineKeyboardMarkup(rows)
 
     return True, None, None
 
@@ -223,16 +1390,17 @@ async def _render_slow_channel_item(
     db: Database,
     user_id: int,
     index: int,
+    lang: str = "ar",
 ) -> None:
     items = await db.list_available_campaigns_for_user(user_id, mode="slow", limit=25)
     back_rows = [
-        [InlineKeyboardButton("🔄 تحديث", callback_data="campaigns:slow:0")],
-        [InlineKeyboardButton("🏠 العودة إلى القائمة الرئيسية", callback_data="user:home")],
+        [InlineKeyboardButton(tr(lang, "refresh_btn"), callback_data="campaigns:slow:0")],
+        [InlineKeyboardButton(tr(lang, "home_btn"), callback_data="user:home")],
     ]
     if not items:
         await _safe_edit(
             query,
-            "لا يتوفر قنوات عد في وقت آخر ⏳",
+            tr(lang, "no_channels"),
             reply_markup=InlineKeyboardMarkup(back_rows),
         )
         return
@@ -243,41 +1411,39 @@ async def _render_slow_channel_item(
 
     buttons: list[list[InlineKeyboardButton]] = []
     if campaign.get("public_link") and str(campaign["public_link"]).startswith(("https://", "http://")):
-        buttons.append([InlineKeyboardButton("📺 افتح القناة/المجموعة", url=campaign["public_link"])])
+        buttons.append([InlineKeyboardButton(tr(lang, "open_chat_btn"), url=campaign["public_link"])])
     buttons.append([
-        InlineKeyboardButton("✅ تحقق", callback_data=f"campaigns:verify_slow:{campaign['campaign_id']}:{next_idx}"),
-        InlineKeyboardButton("⏭ التالي / تخطي", callback_data=f"campaigns:slow:{next_idx}"),
+        InlineKeyboardButton(tr(lang, "verify_btn"), callback_data=f"campaigns:verify_slow:{campaign['campaign_id']}:{next_idx}"),
+        InlineKeyboardButton(tr(lang, "next_skip_btn"), callback_data=f"campaigns:slow:{next_idx}"),
     ])
-    buttons.append([InlineKeyboardButton("🚩 إبلاغ", callback_data=f"campaigns:report:{campaign['campaign_id']}:{next_idx}")])
-    buttons.append([InlineKeyboardButton("🔄 تحديث", callback_data=f"campaigns:slow:{safe_idx}")])
-    buttons.append([InlineKeyboardButton("🏠 العودة إلى القائمة الرئيسية", callback_data="user:home")])
+    buttons.append([InlineKeyboardButton(tr(lang, "report_btn"), callback_data=f"campaigns:report:{campaign['campaign_id']}:{next_idx}")])
+    buttons.append([InlineKeyboardButton(tr(lang, "refresh_btn"), callback_data=f"campaigns:slow:{safe_idx}")])
+    buttons.append([InlineKeyboardButton(tr(lang, "home_btn"), callback_data="user:home")])
 
     user_row = await db.get_user(user_id) or {}
     bal = int(user_row.get("balance") or 0)
 
     text = (
-        "💫 **تجميع النقاط — الاشتراك البطيء**\n\n"
-        f"📺 الجهة: **{campaign['chat_title']}**\n"
-        f"✨ المكافأة: **+{campaign['reward_per_member']}** نقطة\n"
-        f"📊 التقدم: `{campaign['paid_members']}/{campaign['target_members']}`\n\n"
-        "**الخطوات:**\n"
-        "1️⃣ افتح الرابط وانضم إلى القناة أو المجموعة.\n"
-        "2️⃣ اضغط **تحقق** لاستلام النقاط أو **التالي / تخطي** للانتقال.\n\n"
-        f"💎 رصيدك: `{bal}` نقطة"
+        tr(lang, "slow_title")
+        + tr(lang, "entity_label", title=campaign["chat_title"])
+        + tr(lang, "reward_label", reward=campaign["reward_per_member"])
+        + tr(lang, "progress_label", paid=campaign["paid_members"], target=campaign["target_members"])
+        + tr(lang, "slow_steps")
+        + tr(lang, "balance_line", bal=bal)
     )
     await _safe_edit(query, text, parse_mode="Markdown", reply_markup=InlineKeyboardMarkup(buttons))
 
 
-async def _render_turbo_view(query, db: Database, user_id: int) -> None:
+async def _render_turbo_view(query, db: Database, user_id: int, lang: str = "ar") -> None:
     items = await db.list_available_campaigns_for_user(user_id, mode="slow", limit=10)
     back_rows = [
-        [InlineKeyboardButton("🔄 تحديث", callback_data="campaigns:turbo")],
-        [InlineKeyboardButton("🏠 العودة إلى القائمة الرئيسية", callback_data="user:home")],
+        [InlineKeyboardButton(tr(lang, "refresh_btn"), callback_data="campaigns:turbo")],
+        [InlineKeyboardButton(tr(lang, "home_btn"), callback_data="user:home")],
     ]
     if not items:
         await _safe_edit(
             query,
-            "لا يتوفر قنوات عد في وقت آخر ⏳",
+            tr(lang, "no_channels"),
             reply_markup=InlineKeyboardMarkup(back_rows),
         )
         return
@@ -291,18 +1457,16 @@ async def _render_turbo_view(query, db: Database, user_id: int) -> None:
         if c.get("public_link") and str(c["public_link"]).startswith(("https://", "http://")):
             rows.append([InlineKeyboardButton(f"⚡ {str(c['chat_title'])[:26]} (+{c['reward_per_member']})", url=c["public_link"])])
 
-    rows.append([InlineKeyboardButton("✅ تحقق من الاشتراكات", callback_data="campaigns:verify_turbo")])
-    rows.append([InlineKeyboardButton("🔄 تحديث", callback_data="campaigns:turbo")])
-    rows.append([InlineKeyboardButton("🏠 العودة إلى القائمة الرئيسية", callback_data="user:home")])
+    rows.append([InlineKeyboardButton(tr(lang, "check_subs_btn"), callback_data="campaigns:verify_turbo")])
+    rows.append([InlineKeyboardButton(tr(lang, "refresh_btn"), callback_data="campaigns:turbo")])
+    rows.append([InlineKeyboardButton(tr(lang, "home_btn"), callback_data="user:home")])
 
     text = (
-        "⚡ **الاشتراك السريع (تيربو)**\n\n"
-        f"📺 القنوات: `{len(items)}`\n"
-        f"✨ المكافأة الإجمالية: `+{total_reward}` نقطة\n\n"
-        "**الخطوات:**\n"
-        "1️⃣ اشترك في القنوات والمجموعات أدناه.\n"
-        "2️⃣ اضغط **تحقق من الاشتراكات** لصرف المكافآت دفعة واحدة.\n\n"
-        f"💎 رصيدك: `{bal}` نقطة"
+        tr(lang, "turbo_title")
+        + tr(lang, "turbo_channels", count=len(items))
+        + tr(lang, "turbo_total_reward", total=total_reward)
+        + tr(lang, "turbo_steps")
+        + tr(lang, "balance_line", bal=bal)
     )
     await _safe_edit(query, text, parse_mode="Markdown", reply_markup=InlineKeyboardMarkup(rows))
 
@@ -313,15 +1477,16 @@ async def campaign_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     if not query or not query.from_user:
         return
 
+    lang = _get_lang(update, context)
     user_id = query.from_user.id
     db: Database = context.application.bot_data["db"]
     data = query.data or ""
     admin_id = _get_admin_id(context)
     contact = _get_contact_username(context)
 
-    allowed, denial_msg, denial_markup = await _check_access(user_id, admin_id, db, context)
+    allowed, denial_msg, denial_markup = await _check_access(user_id, admin_id, db, context, lang=lang)
     if not allowed:
-        await _safe_edit(query, denial_msg or "تعذر متابعة الطلب.", reply_markup=denial_markup)
+        await _safe_edit(query, denial_msg or tr(lang, "unable_continue"), reply_markup=denial_markup)
         return
 
     list_recent_paid = getattr(db, "get_recent_paid_claims", None)
@@ -336,23 +1501,17 @@ async def campaign_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         bal = int(user_row.get("balance") or 0)
         slow_rew = await db.get_setting("slow_join_reward", "20")
         ref_rew = await db.get_setting("referral_inviter_reward", "10")
-        text = (
-            f"💎 **رصيدك:** `{bal}` نقطة\n\n"
-            "اختر طريقة تجميع النقاط 👇\n\n"
-            f"📺 **قنوات** — اشتراك بطيء (`+{slow_rew}` نقطة لكل جهة)\n"
-            "⚡ **تيربو** — اشتراك سريع حتى 10 قنوات/مجموعات دفعة واحدة\n"
-            f"👥 **دعوة أصدقاء** — `+{ref_rew}` نقطة لكل صديق مفعّل"
-        )
+        text = tr(lang, "earn_hub_body", bal=bal, slow_rew=slow_rew, ref_rew=ref_rew)
         markup = InlineKeyboardMarkup([
             [
-                InlineKeyboardButton("📺 قنوات", callback_data="campaigns:slow:0"),
-                InlineKeyboardButton("⚡ تيربو", callback_data="campaigns:turbo"),
+                InlineKeyboardButton(tr(lang, "earn_channels_btn"), callback_data="campaigns:slow:0"),
+                InlineKeyboardButton(tr(lang, "earn_turbo_btn"), callback_data="campaigns:turbo"),
             ],
             [
-                InlineKeyboardButton("👥 دعوة أصدقاء", callback_data="user:referral"),
+                InlineKeyboardButton(tr(lang, "earn_invite_btn"), callback_data="user:referral"),
             ],
             [
-                InlineKeyboardButton("🏠 العودة إلى القائمة الرئيسية", callback_data="user:home"),
+                InlineKeyboardButton(tr(lang, "home_btn"), callback_data="user:home"),
             ],
         ])
         await _safe_edit(query, text, parse_mode="Markdown", reply_markup=markup)
@@ -363,18 +1522,18 @@ async def campaign_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
             idx = int(data.rsplit(":", 1)[1])
         except ValueError:
             idx = 0
-        await _render_slow_channel_item(query, db, user_id, idx)
+        await _render_slow_channel_item(query, db, user_id, idx, lang=lang)
         return
 
     if data == "campaigns:turbo":
-        await _render_turbo_view(query, db, user_id)
+        await _render_turbo_view(query, db, user_id, lang=lang)
         return
 
     if data.startswith("campaigns:report:"):
         parts = data.split(":")
         next_idx = int(parts[3]) if len(parts) > 3 and parts[3].isdigit() else 0
         await _safe_answer(query)
-        await _render_slow_channel_item(query, db, user_id, next_idx)
+        await _render_slow_channel_item(query, db, user_id, next_idx, lang=lang)
         return
 
     if data.startswith("campaigns:verify_slow:"):
@@ -388,28 +1547,28 @@ async def campaign_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         if not campaign or campaign["status"] != "active":
             await _safe_edit(
                 query,
-                "هذا التمويل لم يعد متاحًا.",
-                reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🏠 العودة إلى القائمة الرئيسية", callback_data="user:home")]]),
+                tr(lang, "campaign_unavailable"),
+                reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(tr(lang, "home_btn"), callback_data="user:home")]]),
             )
             return
 
         if int(campaign["owner_id"]) == user_id:
-            await _safe_edit(query, "لا يمكنك تنفيذ تمويلك بنفسك.")
+            await _safe_edit(query, tr(lang, "self_campaign_err"))
             return
 
         is_m = await user_is_member(context, campaign["chat_id"], user_id)
         if is_m is not True:
             buttons = [
-                [InlineKeyboardButton("📺 افتح القناة/المجموعة", url=campaign["public_link"])],
+                [InlineKeyboardButton(tr(lang, "open_chat_btn"), url=campaign["public_link"])],
                 [
-                    InlineKeyboardButton("✅ تحقق", callback_data=f"campaigns:verify_slow:{campaign_id}:{next_idx}"),
-                    InlineKeyboardButton("⏭ التالي / تخطي", callback_data=f"campaigns:slow:{next_idx}"),
+                    InlineKeyboardButton(tr(lang, "verify_btn"), callback_data=f"campaigns:verify_slow:{campaign_id}:{next_idx}"),
+                    InlineKeyboardButton(tr(lang, "next_skip_btn"), callback_data=f"campaigns:slow:{next_idx}"),
                 ],
-                [InlineKeyboardButton("🏠 العودة إلى القائمة الرئيسية", callback_data="user:home")],
+                [InlineKeyboardButton(tr(lang, "home_btn"), callback_data="user:home")],
             ]
             await _safe_edit(
                 query,
-                "لم يتم رصد اشتراكك بعد. انضم إلى القناة/المجموعة أولًا ثم اضغط تحقق أو التالي.",
+                tr(lang, "not_joined_yet"),
                 reply_markup=InlineKeyboardMarkup(buttons),
             )
             return
@@ -418,21 +1577,20 @@ async def campaign_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         if not created:
             await _safe_edit(
                 query,
-                "تم تسجيل هذه المهمة مسبقًا أو اكتمل عدد الأعضاء المطلوب.",
+                tr(lang, "claim_already_or_full"),
                 reply_markup=InlineKeyboardMarkup([
-                    [InlineKeyboardButton("⏭ التالي", callback_data=f"campaigns:slow:{next_idx}")],
-                    [InlineKeyboardButton("🏠 العودة إلى القائمة الرئيسية", callback_data="user:home")],
+                    [InlineKeyboardButton(tr(lang, "next_btn"), callback_data=f"campaigns:slow:{next_idx}")],
+                    [InlineKeyboardButton(tr(lang, "home_btn"), callback_data="user:home")],
                 ]),
             )
             return
 
         await _safe_edit(
             query,
-            "✅ تم تأكيد اشتراكك وتسجيل مشاركتك بنجاح.\n"
-            "ستُصرف المكافأة بعد 24 ساعة مع التحقق من بقائك مشتركًا (وفي حال المغادرة قبل 24 ساعة تُخصم نقاط الانضمام فقط).",
+            tr(lang, "claim_recorded"),
             reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("⏭ القناة التالية", callback_data=f"campaigns:slow:{next_idx}")],
-                [InlineKeyboardButton("🏠 العودة إلى القائمة الرئيسية", callback_data="user:home")],
+                [InlineKeyboardButton(tr(lang, "next_channel_btn"), callback_data=f"campaigns:slow:{next_idx}")],
+                [InlineKeyboardButton(tr(lang, "home_btn"), callback_data="user:home")],
             ]),
         )
         return
@@ -449,18 +1607,17 @@ async def campaign_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
                     claimed_count += 1
 
         msg_txt = (
-            f"✅ تم تسجيل اشتراكك في **{claimed_count}** قناة/مجموعة ضمن التيربو.\n"
-            "تُراجع المكافآت خلال 24 ساعة وتُصرف تلقائيًا عند البقاء مشتركًا."
+            tr(lang, "turbo_claimed_ok", count=claimed_count)
             if claimed_count > 0
-            else "لم يتم رصد اشتراك جديد في قنوات التيربو. انضم إلى القنوات أولًا ثم أعد التحقق."
+            else tr(lang, "turbo_none_found")
         )
         await _safe_edit(
             query,
             msg_txt,
             parse_mode="Markdown",
             reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("⚡ تحديث التيربو", callback_data="campaigns:turbo")],
-                [InlineKeyboardButton("🏠 العودة إلى القائمة الرئيسية", callback_data="user:home")],
+                [InlineKeyboardButton(tr(lang, "turbo_refresh_btn"), callback_data="campaigns:turbo")],
+                [InlineKeyboardButton(tr(lang, "home_btn"), callback_data="user:home")],
             ]),
         )
         return
@@ -471,17 +1628,11 @@ async def campaign_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         user_row = await db.get_user(user_id) or {}
         bal = int(user_row.get("balance") or 0)
 
-        text = (
-            "🚀 **تمويل قناتك أو مجموعتك**\n\n"
-            f"💎 رصيدك الحالي: `{bal}` نقطة\n"
-            f"🔒 نقاط العضو في الاشتراك الإجباري: `{forced_pts}` نقطة\n"
-            f"📺 نقاط العضو في الاشتراك البطيء: `{slow_pts}` نقطة\n\n"
-            "اختر نوع التمويل المطلوب:"
-        )
+        text = tr(lang, "create_title", bal=bal, forced_pts=forced_pts, slow_pts=slow_pts)
         markup = InlineKeyboardMarkup([
-            [InlineKeyboardButton(f"🔒 اشتراك إجباري ({forced_pts} نقطة/عضو)", callback_data="campaigns:pick_mode:forced")],
-            [InlineKeyboardButton(f"📺 اشتراك بطيء ({slow_pts} نقطة/عضو)", callback_data="campaigns:pick_mode:slow")],
-            [InlineKeyboardButton("🏠 العودة إلى القائمة الرئيسية", callback_data="user:home")],
+            [InlineKeyboardButton(tr(lang, "mode_forced_btn", pts=forced_pts), callback_data="campaigns:pick_mode:forced")],
+            [InlineKeyboardButton(tr(lang, "mode_slow_btn", pts=slow_pts), callback_data="campaigns:pick_mode:slow")],
+            [InlineKeyboardButton(tr(lang, "home_btn"), callback_data="user:home")],
         ])
         await _safe_edit(query, text, parse_mode="Markdown", reply_markup=markup)
         return
@@ -495,14 +1646,11 @@ async def campaign_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         )
         context.user_data["flow"] = "campaign_chat"
         context.user_data["flow_data"] = {"mode": mode, "fixed_reward": fixed_reward}
-        mode_ar = "الاشتراك الإجباري" if mode == "forced" else "الاشتراك البطيء"
+        mode_label = tr(lang, "mode_forced_ar") if mode == "forced" else tr(lang, "mode_slow_ar")
 
         await _safe_edit(
             query,
-            f"➕ **إنشاء تمويل ({mode_ar})**\n\n"
-            f"💎 نقاط كل عضو المحددة: `{fixed_reward}` نقطة\n"
-            "أرسل معرف القناة أو المجموعة العامة بهذا الشكل: `@username`\n\n"
-            "يجب أن يكون البوت مشرفًا فيها، واكتب /cancel للإلغاء.",
+            tr(lang, "ask_chat_username", mode_label=mode_label, reward=fixed_reward),
             parse_mode="Markdown",
         )
         return
@@ -512,23 +1660,32 @@ async def campaign_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         if not my_list:
             await _safe_edit(
                 query,
-                "📋 ليس لديك حملات تمويل حتى الآن.",
-                reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🏠 العودة إلى القائمة الرئيسية", callback_data="user:home")]]),
+                tr(lang, "no_campaigns_yet"),
+                reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(tr(lang, "home_btn"), callback_data="user:home")]]),
             )
             return
 
-        lines = ["📋 **تمويلاتي**\n"]
+        lines = [tr(lang, "my_campaigns_header")]
         for c in my_list:
-            m_txt = "إجباري" if c.get("campaign_mode") == "forced" else "بطيء"
+            m_txt = tr(lang, "mode_short_forced") if c.get("campaign_mode") == "forced" else tr(lang, "mode_short_slow")
             lines.append(
-                f"• **#{c['campaign_id']}** ({c['chat_title']}) — {m_txt}\n"
-                f"  الحالة: `{c['status']}` | الأعضاء: `{c['paid_members']}/{c['target_members']}` | المتبقي: `{c['funded_remaining']}` نقطة"
+                tr(
+                    lang,
+                    "campaign_item_line",
+                    cid=c["campaign_id"],
+                    title=c["chat_title"],
+                    mode_txt=m_txt,
+                    status=c["status"],
+                    paid=c["paid_members"],
+                    target=c["target_members"],
+                    rem=c["funded_remaining"],
+                )
             )
         await _safe_edit(
             query,
             "\n".join(lines),
             parse_mode="Markdown",
-            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🏠 العودة إلى القائمة الرئيسية", callback_data="user:home")]]),
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(tr(lang, "home_btn"), callback_data="user:home")]]),
         )
         return
 
@@ -555,8 +1712,9 @@ async def handle_campaign_creation_message(update: Update, context: ContextTypes
         return False
 
     msg = update.effective_message
+    lang = _get_lang(update, context)
     if not msg.text:
-        await msg.reply_text("أرسل نصًا صالحًا أو اكتب /cancel للإلغاء.")
+        await msg.reply_text(tr(lang, "send_valid_text"))
         return True
 
     uid = update.effective_user.id
@@ -565,38 +1723,36 @@ async def handle_campaign_creation_message(update: Update, context: ContextTypes
     contact = _get_contact_username(context)
 
     allowed, denial_msg, denial_markup = await _check_access(
-        uid, admin_id, db, context, maintenance_for_memberships=True
+        uid, admin_id, db, context, lang=lang, maintenance_for_memberships=True
     )
     if not allowed:
         _clear_campaign_flow(context)
-        await msg.reply_text(denial_msg or "تعذر متابعة إنشاء التمويل.", reply_markup=denial_markup)
+        await msg.reply_text(denial_msg or tr(lang, "unable_create"), reply_markup=denial_markup)
         return True
 
     text = msg.text.strip()
 
     if flow == "campaign_chat":
         if not re.fullmatch(r"@[A-Za-z0-9_]{5,32}", text):
-            await msg.reply_text("صيغة غير صحيحة. أرسل معرفًا عامًا مثل @mychannel.")
+            await msg.reply_text(tr(lang, "invalid_username_fmt"))
             return True
 
         try:
             chat = await context.bot.get_chat(text)
         except Exception:
-            await msg.reply_text("لم أتمكن من العثور على القناة/المجموعة. تأكد من المعرف وأنها عامة.")
+            await msg.reply_text(tr(lang, "chat_not_found"))
             return True
 
         if chat.type not in _ALLOWED_CHAT_TYPES:
-            await msg.reply_text("هذا المعرف ليس قناة أو مجموعة.")
+            await msg.reply_text(tr(lang, "not_channel_or_group"))
             return True
 
         if not getattr(chat, "username", None):
-            await msg.reply_text("يلزم أن تكون القناة أو المجموعة عامة ولها @username.")
+            await msg.reply_text(tr(lang, "must_be_public"))
             return True
 
         if not await bot_is_admin_in_chat(context, chat.id):
-            await msg.reply_text(
-                "أضف البوت مشرفًا في القناة/المجموعة أولًا حتى يتمكن من التحقق من العضوية، ثم أعد إرسال المعرف."
-            )
+            await msg.reply_text(tr(lang, "bot_must_be_admin"))
             return True
 
         flow_data = context.user_data.get("flow_data") or {}
@@ -607,13 +1763,13 @@ async def handle_campaign_creation_message(update: Update, context: ContextTypes
         })
         context.user_data["flow_data"] = flow_data
         context.user_data["flow"] = "campaign_target"
-        await msg.reply_text("كم عدد الأعضاء المطلوب تمويلهم؟ أرسل رقمًا صحيحًا من 1 إلى 100000.")
+        await msg.reply_text(tr(lang, "ask_target_count"))
         return True
 
     if flow == "campaign_target":
         target = is_positive_int(text, 100000)
         if not target:
-            await msg.reply_text("أرسل عددًا صحيحًا موجبًا لا يتجاوز 100000.")
+            await msg.reply_text(tr(lang, "invalid_target_num"))
             return True
 
         flow_data = context.user_data.get("flow_data") or {}
@@ -626,12 +1782,12 @@ async def handle_campaign_creation_message(update: Update, context: ContextTypes
 
         if not all(k in flow_data for k in ("chat_id", "chat_title", "public_link")):
             _clear_campaign_flow(context)
-            await msg.reply_text("انتهت بيانات التمويل، ابدأ من جديد.")
+            await msg.reply_text(tr(lang, "flow_expired"))
             return True
 
         budget = target * reward
         if budget > _MAX_CAMPAIGN_BUDGET:
-            await msg.reply_text("ميزانية التمويل كبيرة جدًا. خفّض عدد الأعضاء المطلوبين.")
+            await msg.reply_text(tr(lang, "budget_too_high"))
             return True
 
         ok, campaign_id, balance = await db.create_campaign(
@@ -648,22 +1804,30 @@ async def handle_campaign_creation_message(update: Update, context: ContextTypes
         if not ok:
             shortage = max(1, budget - balance)
             await msg.reply_text(
-                f"❌ **نقاطك غير كافية**\n\n"
-                f"• التكلفة المطلوبة لـ `{target}` عضو × `{reward}` نقطة = `{budget}` نقطة بالضبط.\n"
-                f"• رصيدك الحالي: `{balance}` نقطة (ينقصك `{shortage}` نقطة).\n\n"
-                "⭐ يمكنك **شحن النقاط عبر النجوم أو العملات الرقمية** للتمويل، أو التواصل للشحن مع مالك البوت "
-                f"{contact} أو المطور الموضح في البوت.",
+                tr(
+                    lang,
+                    "insufficient_balance",
+                    target=target,
+                    reward=reward,
+                    budget=budget,
+                    balance=balance,
+                    shortage=shortage,
+                    contact=contact,
+                ),
                 parse_mode="Markdown",
             )
             return True
 
         await msg.reply_text(
-            f"✅ تم تسجيل التمويل رقم `#{campaign_id}` بنجاح.\n\n"
-            f"• عدد الأعضاء المطلوب: `{target}`\n"
-            f"• نقاط كل عضو: `{reward}`\n"
-            f"• التكلفة المحجوزة: `{budget}` نقطة\n"
-            f"• رصيدك المتبقي: `{balance}` نقطة\n\n"
-            "التمويل الآن قيد مراجعة الإدارة وسيُفعّل بعد الاعتماد.",
+            tr(
+                lang,
+                "campaign_created",
+                cid=campaign_id,
+                target=target,
+                reward=reward,
+                budget=budget,
+                balance=balance,
+            ),
             parse_mode="Markdown",
         )
         return True
