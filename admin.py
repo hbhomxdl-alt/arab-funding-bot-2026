@@ -36,6 +36,7 @@ _SETTING_KEYS = {
     "default_campaign_reward",
     "forced_join_reward",
     "slow_join_reward",
+    "stars_points_rate",
     "transfer_min",
     "transfer_max",
     "transfer_fee",
@@ -145,19 +146,22 @@ def _settings_keyboard(maintenance: bool) -> InlineKeyboardMarkup:
             InlineKeyboardButton("📺 نقاط عضو (بطيء)", callback_data="admin:setting:slow_join_reward"),
         ],
         [
-            InlineKeyboardButton("الهدية اليومية", callback_data="admin:setting:daily_reward"),
-            InlineKeyboardButton("نقاط التمويل الافتراضية", callback_data="admin:setting:default_campaign_reward"),
+            InlineKeyboardButton("⭐ نقاط لكل نجمة", callback_data="admin:setting:stars_points_rate"),
+            InlineKeyboardButton("🎁 الهدية اليومية", callback_data="admin:setting:daily_reward"),
         ],
         [
-            InlineKeyboardButton("مكافأة الداعي", callback_data="admin:setting:referral_inviter_reward"),
-            InlineKeyboardButton("مكافأة المدعو", callback_data="admin:setting:referral_new_user_reward"),
+            InlineKeyboardButton("🎯 نقاط التمويل الافتراضية", callback_data="admin:setting:default_campaign_reward"),
+            InlineKeyboardButton("🤝 مكافأة الداعي / المدعو", callback_data="admin:setting:referral_inviter_reward"),
+        ],
+        [
+            InlineKeyboardButton("🎁 مكافأة المدعو", callback_data="admin:setting:referral_new_user_reward"),
+            InlineKeyboardButton("💳 عمولة التحويل", callback_data="admin:setting:transfer_fee"),
         ],
         [
             InlineKeyboardButton("⬇️ حد التحويل الأدنى", callback_data="admin:setting:transfer_min"),
             InlineKeyboardButton("⬆️ حد التحويل الأقصى", callback_data="admin:setting:transfer_max"),
         ],
         [
-            InlineKeyboardButton("💳 عمولة التحويل", callback_data="admin:setting:transfer_fee"),
             InlineKeyboardButton("🏆 المراكز الـ 5 والدعوات", callback_data="admin:ranks_menu"),
         ],
         [
@@ -230,6 +234,7 @@ async def _render_settings_view(query, db: Database) -> None:
     campaign_reward = await db.get_setting("default_campaign_reward", "20")
     forced_rew = await db.get_setting("forced_join_reward", "30")
     slow_rew = await db.get_setting("slow_join_reward", "20")
+    stars_rate = await db.get_setting("stars_points_rate", "50")
     inviter = await db.get_setting("referral_inviter_reward", "10")
     new_user = await db.get_setting("referral_new_user_reward", "5")
     t_min = await db.get_setting("transfer_min", "10")
@@ -241,6 +246,7 @@ async def _render_settings_view(query, db: Database) -> None:
 
     text = (
         "⚙️ **إعدادات البوت**\n\n"
+        f"• نقاط لكل نجمة (Stars): `{stars_rate}` نقطة\n"
         f"• نقاط عضو (اشتراك إجباري): `{forced_rew}`\n"
         f"• نقاط عضو (اشتراك بطيء): `{slow_rew}`\n"
         f"• الهدية اليومية: `{daily}`\n"
@@ -709,8 +715,9 @@ async def admin_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         _clear_admin_flow(context)
         context.user_data["flow"] = "admin_setting_value"
         context.user_data["setting_key"] = key
-        min_val = 1 if key in ("default_campaign_reward", "forced_join_reward", "slow_join_reward", "transfer_min", "transfer_max") else 0
-        await _safe_edit_message(query, f"أرسل القيمة الجديدة كعدد صحيح من {min_val} إلى {_MAX_SETTING_VALUE}.")
+        min_val = 1 if key in ("default_campaign_reward", "forced_join_reward", "slow_join_reward", "stars_points_rate", "transfer_min", "transfer_max") else 0
+        hint = " (كم نقطة تمنح لكل نجمة واحدة)" if key == "stars_points_rate" else ""
+        await _safe_edit_message(query, f"أرسل القيمة الجديدة كعدد صحيح من {min_val} إلى {_MAX_SETTING_VALUE}{hint}.")
         return
 
     if data == "admin:maintenance:toggle":
@@ -983,7 +990,7 @@ async def handle_admin_message(update: Update, context: ContextTypes.DEFAULT_TYP
             _clear_admin_flow(context)
             return True
 
-        min_val = 1 if key in ("default_campaign_reward", "forced_join_reward", "slow_join_reward", "transfer_min", "transfer_max") else 0
+        min_val = 1 if key in ("default_campaign_reward", "forced_join_reward", "slow_join_reward", "stars_points_rate", "transfer_min", "transfer_max") else 0
         value = _parse_setting_value(text)
         if value is None or value < min_val:
             await msg.reply_text(f"القيمة يجب أن تكون عددًا صحيحًا من {min_val} إلى {_MAX_SETTING_VALUE}.")
