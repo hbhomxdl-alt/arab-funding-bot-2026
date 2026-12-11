@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 import logging
 from zoneinfo import ZoneInfo
 
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, LabeledPrice, Update
 from telegram.error import BadRequest
 from telegram.ext import ContextTypes
 
@@ -20,6 +20,7 @@ _TIMEZONE = ZoneInfo("Asia/Aden")
 _DEFAULT_DAILY_REWARD = 5
 _MAX_DAILY_REWARD = 100_000
 _HOLD_HOURS = 24
+_MAX_STARS_AMOUNT = 10_000
 
 
 def _get_admin_id(context: ContextTypes.DEFAULT_TYPE) -> int | None:
@@ -43,6 +44,38 @@ def _parse_daily_reward(raw_value: str) -> int:
         return max(0, min(val, _MAX_DAILY_REWARD))
     except (TypeError, ValueError):
         return _DEFAULT_DAILY_REWARD
+
+
+async def _get_stars_rate(db: Database) -> int:
+    raw = await db.get_setting("stars_points_rate", "50")
+    try:
+        return max(1, int(raw))
+    except (TypeError, ValueError):
+        return 50
+
+
+async def _send_stars_invoice(
+    query,
+    context: ContextTypes.DEFAULT_TYPE,
+    db: Database,
+    stars_amount: int,
+) -> None:
+    if not query or not query.from_user:
+        return
+    clean_stars = max(1, min(_MAX_STARS_AMOUNT, int(stars_amount)))
+    rate = await _get_stars_rate(db)
+    total_points = clean_stars * rate
+    payload = f"stars:{query.from_user.id}:{clean_stars}"
+
+    await context.bot.send_invoice(
+        chat_id=query.message.chat_id if query.message else query.from_user.id,
+        title=f"شحن {total_points} نقطة ({clean_stars} ⭐)",
+        description=f"شحن فوري لرصيدك داخل البوت بقيمة {total_points} نقطة مقابل {clean_stars} نجمة تيليجرام.",
+        payload=payload,
+        provider_token="",
+        currency="XTR",
+        prices=[LabeledPrice(label=f"{clean_stars} نجمة ({total_points} نقطة)", amount=clean_stars)],
+    )
 
 
 async def _safe_answer(query) -> None:
@@ -368,19 +401,55 @@ async def user_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
 
     if data == "user:shop":
         contact = _get_contact_username(context)
+        rate = await _get_stars_rate(db)
         body = (
             "🛒 **الشحن والإعلانات**\n\n"
-            "✨ اشحن رصيدك فورًا لتمويل قناتك أو مجموعتك أو طلب إعلان مميز:\n"
-            "• ⭐ **شحن نقاط في النجوم (Telegram Stars)**\n"
-            "• 🪙 **شحن نقاط في العملات الرقمية (Crypto)**\n"
-            "• 📣 **إعلانات مباشرة وتمويل سريع**\n\n"
-            f"لإتمام الشحن أو التمويل المباشر، تواصل مع مالك البوت: {contact}"
+            f"⭐ سعر النجمة حاليًا: **`{rate}` نقطة** لكل نجمة\n"
+            "• عند شحن النجوم تُمنح النقاط لرصيدك في البوت فورًا دون تأخير.\n"
+            "• أو يمكنك الشحن عبر **العملات الرقمية** بالتواصل المباشر مع صاحب البوت.\n\n"
+            "اختر طريقة الشحن المناسبة:"
         )
-        rows: list[list[InlineKeyboardButton]] = []
-        if contact:
-            rows.append([InlineKeyboardButton("💬 تواصل للشحن الآن", url=f"https://t.me/{contact.lstrip('@')}")])
-        rows.append([InlineKeyboardButton("🏠 العودة إلى القائمة الرئيسية", callback_data="user:home")])
+        rows: list[list[InlineKeyboardButton]] = [
+            [
+                InlineKeyboardButton(f"⭐ 5 نجوم ({5 * rate} نقطة)", callback_data="user:stars:5"),
+                InlineKeyboardButton(f"⭐ 10 نجوم ({10 * rate} نقطة)", callback_data="user:stars:10"),
+            ],
+            [
+                InlineKeyboardButton("⭐ عدد نجوم مخصص", callback_data="user:stars:custom"),
+            ],
+            [
+                InlineKeyboardButton(
+                    "🪙 شحن عبر العملات الرقمية (تواصل خاص)",
+                    url=f"https://t.me/{contact.lstrip('@')}",
+                )
+            ],
+            [InlineKeyboardButton("🏠 العودة إلى القائمة الرئيسية", callback_data="user:home")],
+        ]
         await _safe_edit(query, body, parse_mode="Markdown", reply_markup=InlineKeyboardMarkup(rows))
+        return
+
+    if data.startswith("user:stars:"):
+        arg = data.split(":", 2)[2]
+        if arg == "custom":
+            rate = await _get_stars_rate(db)
+            context.user_data["flow"] = "user_stars_custom"
+            context.user_data["flow_data"] = {}
+            await _safe_edit(
+                query,
+                f"⭐ **شحن النجوم بعدد مخصص**\n\n"
+                f"• كل `1` نجمة تساوي `{rate}` نقطة.\n"
+                f"• أرسل عدد النجوم المطلوب (رقم صحيح من `1` إلى `{_MAX_STARS_AMOUNT}`).\n"
+                "اكتب /cancel للإلغاء.",
+                parse_mode="Markdown",
+                reply_markup=back_home,
+            )
+            return
+
+        stars_val = is_positive_int(arg, _MAX_STARS_AMOUNT)
+        if not stars_val:
+            await _safe_edit(query, "قيمة النجوم غير صحيحة.", reply_markup=back_home)
+            return
+        await _send_stars_invoice(query, context, db, stars_val)
         return
 
     if data == "user:daily":
@@ -429,13 +498,35 @@ async def handle_user_flow_message(update: Update, context: ContextTypes.DEFAULT
         return False
 
     flow = context.user_data.get("flow")
-    if flow not in ("user_transfer_target", "user_transfer_amount"):
+    if flow not in ("user_transfer_target", "user_transfer_amount", "user_stars_custom"):
         return False
 
     msg = update.effective_message
     text = msg.text.strip()
     uid = update.effective_user.id
     db: Database = context.application.bot_data["db"]
+
+    if flow == "user_stars_custom":
+        stars_val = is_positive_int(text, _MAX_STARS_AMOUNT)
+        if not stars_val:
+            await msg.reply_text(f"أرسل عدد نجوم صحيحًا من 1 إلى {_MAX_STARS_AMOUNT} أو اكتب /cancel.")
+            return True
+
+        context.user_data.pop("flow", None)
+        context.user_data.pop("flow_data", None)
+        rate = await _get_stars_rate(db)
+        total_points = stars_val * rate
+        payload = f"stars:{uid}:{stars_val}"
+        await context.bot.send_invoice(
+            chat_id=msg.chat_id,
+            title=f"شحن {total_points} نقطة ({stars_val} ⭐)",
+            description=f"شحن فوري لرصيدك داخل البوت بقيمة {total_points} نقطة مقابل {stars_val} نجمة تيليجرام.",
+            payload=payload,
+            provider_token="",
+            currency="XTR",
+            prices=[LabeledPrice(label=f"{stars_val} نجمة ({total_points} نقطة)", amount=stars_val)],
+        )
+        return True
 
     if flow == "user_transfer_target":
         target_user: dict | None = None
