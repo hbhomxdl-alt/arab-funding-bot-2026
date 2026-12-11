@@ -14,57 +14,258 @@ DEFAULT_BUTTON_LABELS: dict[str, str] = {
     "my_campaigns": "📋 تمويلاتي",
 }
 
+BUTTON_TRANSLATIONS: dict[str, dict[str, str]] = {
+    "ar": {
+        **DEFAULT_BUTTON_LABELS,
+        "wallet": "💼 المحفظة والحركات",
+        "admin_panel": "🛠 لوحة التحكم",
+        "admin_stats": "📊 الإحصائيات",
+        "admin_campaigns": "📣 إدارة التمويل",
+        "admin_users": "👤 إدارة المستخدمين",
+        "admin_broadcast": "📢 إذاعة",
+        "admin_settings": "⚙️ الإعدادات",
+    },
+    "en": {
+        "earn": "💎 Earn Points",
+        "create_campaign": "🚀 Fund Channel / Group",
+        "transfer": "💸 Transfer Points",
+        "account": "👤 Account Info",
+        "invite": "🤝 Invite a Friend",
+        "top": "🏆 Top Members",
+        "shop": "🛒 Top-up & Ads",
+        "daily": "🎁 Daily Gift",
+        "my_campaigns": "📋 My Campaigns",
+        "wallet": "💼 Wallet & History",
+        "admin_panel": "🛠 Admin Panel",
+        "admin_stats": "📊 Statistics",
+        "admin_campaigns": "📣 Manage Campaigns",
+        "admin_users": "👤 Manage Users",
+        "admin_broadcast": "📢 Broadcast",
+        "admin_settings": "⚙️ Settings",
+    },
+    "es": {
+        "earn": "💎 Ganar puntos",
+        "create_campaign": "🚀 Financiar canal o grupo",
+        "transfer": "💸 Transferir puntos",
+        "account": "👤 Info de cuenta",
+        "invite": "🤝 Invitar amigo",
+        "top": "🏆 Mejores miembros",
+        "shop": "🛒 Recargas y anuncios",
+        "daily": "🎁 Regalo diario",
+        "my_campaigns": "📋 Mis campañas",
+        "wallet": "💼 Billetera y movimientos",
+        "admin_panel": "🛠 Panel de control",
+        "admin_stats": "📊 Estadísticas",
+        "admin_campaigns": "📣 Gestionar campañas",
+        "admin_users": "👤 Gestionar usuarios",
+        "admin_broadcast": "📢 Difusión",
+        "admin_settings": "⚙️ Ajustes",
+    },
+    "fr": {
+        "earn": "💎 Gagner des points",
+        "create_campaign": "🚀 Financer canal / groupe",
+        "transfer": "💸 Transférer des points",
+        "account": "👤 Infos du compte",
+        "invite": "🤝 Inviter un ami",
+        "top": "🏆 Meilleurs membres",
+        "shop": "🛒 Recharge & pubs",
+        "daily": "🎁 Cadeau quotidien",
+        "my_campaigns": "📋 Mes campagnes",
+        "wallet": "💼 Portefeuille & historique",
+        "admin_panel": "🛠 Panneau admin",
+        "admin_stats": "📊 Statistiques",
+        "admin_campaigns": "📣 Gérer campagnes",
+        "admin_users": "👤 Gérer utilisateurs",
+        "admin_broadcast": "📢 Diffusion",
+        "admin_settings": "⚙️ Paramètres",
+    },
+    "ru": {
+        "earn": "💎 Заработать баллы",
+        "create_campaign": "🚀 Продвигать канал / группу",
+        "transfer": "💸 Перевод баллов",
+        "account": "👤 Данные аккаунта",
+        "invite": "🤝 Пригласить друга",
+        "top": "🏆 Топ участников",
+        "shop": "🛒 Пополнение и реклама",
+        "daily": "🎁 Ежедневный бонус",
+        "my_campaigns": "📋 Мои кампании",
+        "wallet": "💼 Кошелёк и история",
+        "admin_panel": "🛠 Панель управления",
+        "admin_stats": "📊 Статистика",
+        "admin_campaigns": "📣 Управление кампаниями",
+        "admin_users": "👤 Управление пользователями",
+        "admin_broadcast": "📢 Рассылка",
+        "admin_settings": "⚙️ Настройки",
+    },
+    "tr": {
+        "earn": "💎 Puan Kazan",
+        "create_campaign": "🚀 Kanal / Grup Fonla",
+        "transfer": "💸 Puan Transferi",
+        "account": "👤 Hesap Bilgileri",
+        "invite": "🤝 Arkadaş Davet Et",
+        "top": "🏆 En İyiler",
+        "shop": "🛒 Yükleme ve Reklam",
+        "daily": "🎁 Günlük Hediye",
+        "my_campaigns": "📋 Kampanyalarım",
+        "wallet": "💼 Cüzdan ve Hareketler",
+        "admin_panel": "🛠 Yönetim Paneli",
+        "admin_stats": "📊 İstatistikler",
+        "admin_campaigns": "📣 Kampanya Yönetimi",
+        "admin_users": "👤 Kullanıcı Yönetimi",
+        "admin_broadcast": "📢 Duyuru",
+        "admin_settings": "⚙️ Ayarlar",
+    },
+    "id": {
+        "earn": "💎 Kumpulkan Poin",
+        "create_campaign": "🚀 Danai Kanal / Grup",
+        "transfer": "💸 Transfer Poin",
+        "account": "👤 Info Akun",
+        "invite": "🤝 Undang Teman",
+        "top": "🏆 Anggota Terbaik",
+        "shop": "🛒 Top-up & Iklan",
+        "daily": "🎁 Hadiah Harian",
+        "my_campaigns": "📋 Kampanye Saya",
+        "wallet": "💼 Dompet & Riwayat",
+        "admin_panel": "🛠 Panel Admin",
+        "admin_stats": "📊 Statistik",
+        "admin_campaigns": "📣 Kelola Kampanye",
+        "admin_users": "👤 Kelola Pengguna",
+        "admin_broadcast": "📢 Siaran",
+        "admin_settings": "⚙️ Pengaturan",
+    },
+    "pt": {
+        "earn": "💎 Ganhar pontos",
+        "create_campaign": "🚀 Impulsionar canal / grupo",
+        "transfer": "💸 Transferir pontos",
+        "account": "👤 Info da conta",
+        "invite": "🤝 Convidar amigo",
+        "top": "🏆 Top membros",
+        "shop": "🛒 Recarga e anúncios",
+        "daily": "🎁 Presente diário",
+        "my_campaigns": "📋 Minhas campanhas",
+        "wallet": "💼 Carteira e histórico",
+        "admin_panel": "🛠 Painel admin",
+        "admin_stats": "📊 Estatísticas",
+        "admin_campaigns": "📣 Gerir campanhas",
+        "admin_users": "👤 Gerir usuários",
+        "admin_broadcast": "📢 Transmissão",
+        "admin_settings": "⚙️ Configurações",
+    },
+    "fa": {
+        "earn": "💎 کسب امتیاز",
+        "create_campaign": "🚀 حمایت از کانال / گروه",
+        "transfer": "💸 انتقال امتیاز",
+        "account": "👤 اطلاعات حساب",
+        "invite": "🤝 دعوت از دوست",
+        "top": "🏆 برترین اعضا",
+        "shop": "🛒 شارژ و تبلیغات",
+        "daily": "🎁 هدیه روزانه",
+        "my_campaigns": "📋 حمایت‌های من",
+        "wallet": "💼 کیف پول و تراکنش‌ها",
+        "admin_panel": "🛠 پنل مدیریت",
+        "admin_stats": "📊 آمارها",
+        "admin_campaigns": "📣 مدیریت حمایت‌ها",
+        "admin_users": "👤 مدیریت کاربران",
+        "admin_broadcast": "📢 همگانی",
+        "admin_settings": "⚙️ تنظیمات",
+    },
+    "de": {
+        "earn": "💎 Punkte sammeln",
+        "create_campaign": "🚀 Kanal / Gruppe fördern",
+        "transfer": "💸 Punkte senden",
+        "account": "👤 Kontoinfo",
+        "invite": "🤝 Freund einladen",
+        "top": "🏆 Top-Mitglieder",
+        "shop": "🛒 Aufladen & Werbung",
+        "daily": "🎁 Tägliches Geschenk",
+        "my_campaigns": "📋 Meine Kampagnen",
+        "wallet": "💼 Wallet & Verlauf",
+        "admin_panel": "🛠 Admin-Panel",
+        "admin_stats": "📊 Statistiken",
+        "admin_campaigns": "📣 Kampagnen verwalten",
+        "admin_users": "👤 Nutzer verwalten",
+        "admin_broadcast": "📢 Broadcast",
+        "admin_settings": "⚙️ Einstellungen",
+    },
+}
 
-def main_menu(is_admin: bool = False, labels: dict[str, str] | None = None) -> InlineKeyboardMarkup:
-    lbl = dict(DEFAULT_BUTTON_LABELS)
-    if isinstance(labels, dict):
-        for k, v in labels.items():
-            if isinstance(k, str) and isinstance(v, str) and v.strip():
-                lbl[k] = v.strip()
 
+def _normalize_lang(lang: str | None) -> str:
+    if not lang:
+        return "ar"
+    code = lang.strip().lower().replace("_", "-")
+    base = code.split("-", 1)[0]
+    return base if base in BUTTON_TRANSLATIONS else "ar"
+
+
+def _btn_text(key: str, lang: str, custom_labels: dict[str, str] | None) -> str:
+    norm_lang = _normalize_lang(lang)
+    lang_pack = BUTTON_TRANSLATIONS.get(norm_lang, BUTTON_TRANSLATIONS["ar"])
+    ar_pack = BUTTON_TRANSLATIONS["ar"]
+    text = lang_pack.get(key) or ar_pack.get(key, key)
+
+    # إذا ضبط المدير تسمية مخصصة للأزرار في الإعدادات وكانت مختلفة عن الافتراضي العربي، نحترمها
+    if isinstance(custom_labels, dict):
+        custom_val = custom_labels.get(key)
+        default_ar_val = DEFAULT_BUTTON_LABELS.get(key)
+        if isinstance(custom_val, str) and custom_val.strip():
+            clean_custom = custom_val.strip()
+            if norm_lang == "ar" or clean_custom != default_ar_val:
+                text = clean_custom
+
+    return text
+
+
+def main_menu(
+    is_admin: bool = False,
+    labels: dict[str, str] | None = None,
+    lang: str = "ar",
+) -> InlineKeyboardMarkup:
     rows: list[list[InlineKeyboardButton]] = [
         [
-            InlineKeyboardButton(lbl["earn"], callback_data="campaigns:earn_hub"),
-            InlineKeyboardButton(lbl["create_campaign"], callback_data="campaigns:create"),
+            InlineKeyboardButton(_btn_text("earn", lang, labels), callback_data="campaigns:earn_hub"),
+            InlineKeyboardButton(_btn_text("create_campaign", lang, labels), callback_data="campaigns:create"),
         ],
         [
-            InlineKeyboardButton(lbl["transfer"], callback_data="user:transfer"),
-            InlineKeyboardButton(lbl["account"], callback_data="user:account"),
+            InlineKeyboardButton(_btn_text("transfer", lang, labels), callback_data="user:transfer"),
+            InlineKeyboardButton(_btn_text("account", lang, labels), callback_data="user:account"),
         ],
         [
-            InlineKeyboardButton(lbl["invite"], callback_data="user:referral"),
-            InlineKeyboardButton(lbl["top"], callback_data="user:top"),
+            InlineKeyboardButton(_btn_text("invite", lang, labels), callback_data="user:referral"),
+            InlineKeyboardButton(_btn_text("top", lang, labels), callback_data="user:top"),
         ],
         [
-            InlineKeyboardButton(lbl["daily"], callback_data="user:daily"),
-            InlineKeyboardButton(lbl["my_campaigns"], callback_data="campaigns:my"),
+            InlineKeyboardButton(_btn_text("daily", lang, labels), callback_data="user:daily"),
+            InlineKeyboardButton(_btn_text("my_campaigns", lang, labels), callback_data="campaigns:my"),
         ],
         [
-            InlineKeyboardButton(lbl["shop"], callback_data="user:shop"),
+            InlineKeyboardButton(_btn_text("shop", lang, labels), callback_data="user:shop"),
         ],
         [
-            InlineKeyboardButton("💼 المحفظة والحركات", callback_data="user:wallet"),
+            InlineKeyboardButton(_btn_text("wallet", lang, labels), callback_data="user:wallet"),
         ],
     ]
 
     if is_admin:
-        rows.append([InlineKeyboardButton("🛠 لوحة التحكم", callback_data="admin:home")])
+        rows.append([InlineKeyboardButton(_btn_text("admin_panel", lang, labels), callback_data="admin:home")])
 
     return InlineKeyboardMarkup(rows)
 
 
-def admin_menu(labels: dict[str, str] | None = None) -> InlineKeyboardMarkup:
-    _ = labels
+def admin_menu(
+    labels: dict[str, str] | None = None,
+    lang: str = "ar",
+) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([
         [
-            InlineKeyboardButton("📊 الإحصائيات", callback_data="admin:stats"),
-            InlineKeyboardButton("📣 إدارة التمويل", callback_data="admin:campaigns"),
+            InlineKeyboardButton(_btn_text("admin_stats", lang, labels), callback_data="admin:stats"),
+            InlineKeyboardButton(_btn_text("admin_campaigns", lang, labels), callback_data="admin:campaigns"),
         ],
         [
-            InlineKeyboardButton("👤 إدارة المستخدمين", callback_data="admin:users"),
-            InlineKeyboardButton("📢 إذاعة", callback_data="admin:broadcast"),
+            InlineKeyboardButton(_btn_text("admin_users", lang, labels), callback_data="admin:users"),
+            InlineKeyboardButton(_btn_text("admin_broadcast", lang, labels), callback_data="admin:broadcast"),
         ],
         [
-            InlineKeyboardButton("⚙️ الإعدادات", callback_data="admin:settings"),
+            InlineKeyboardButton(_btn_text("admin_settings", lang, labels), callback_data="admin:settings"),
         ],
     ])
