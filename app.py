@@ -17,6 +17,7 @@ from telegram.ext import (
     CommandHandler,
     ContextTypes,
     MessageHandler,
+    PreCheckoutQueryHandler,
     filters,
 )
 
@@ -38,6 +39,78 @@ _WORKER_JOIN_INTERVAL_SECONDS = 25
 _WORKER_LEAVE_INTERVAL_SECONDS = 45
 _WORKER_RECOVER_INTERVAL_SECONDS = 180
 _BACKUP_INTERVAL_SECONDS = 24 * 60 * 60
+
+
+async def precheckout_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.pre_checkout_query
+    if query is None:
+        return
+    payload = query.invoice_payload or ""
+    if query.currency == "XTR" and payload.startswith("stars:"):
+        await query.answer(ok=True)
+    else:
+        await query.answer(ok=False, error_message="تعذر التحقق من فاتورة الشحن.")
+
+
+async def successful_payment_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    msg = update.effective_message
+    user = update.effective_user
+    if msg is None or user is None or msg.successful_payment is None:
+        return
+
+    payment = msg.successful_payment
+    if payment.currency != "XTR":
+        return
+
+    db: Database | None = context.application.bot_data.get("db")
+    if db is None:
+        await msg.reply_text("⚠️ تم استلام الدفع، يرجى التواصل مع الإدارة لتحديث الرصيد.")
+        return
+
+    stars_amount = max(1, int(payment.total_amount or 0))
+    charge_id = (
+        payment.telegram_payment_charge_id
+        or payment.provider_payment_charge_id
+        or f"tx_{user.id}_{stars_amount}_{msg.message_id}"
+    )
+
+    ok, granted_points, new_balance, already_processed = await db.grant_stars_purchase(
+        user_id=user.id,
+        stars_amount=stars_amount,
+        charge_id=charge_id,
+    )
+    if not ok:
+        await msg.reply_text("⚠️ تعذر إضافة النقاط تلقائيًا، يرجى إرسال /start ثم التواصل مع الإدارة.")
+        return
+
+    if already_processed:
+        await msg.reply_text(
+            f"✅ تم تأكيد عملية الشحن مسبقًا.\n💎 رصيدك الحالي: `{new_balance}` نقطة.",
+            parse_mode="Markdown",
+        )
+        return
+
+    await msg.reply_text(
+        f"🎉 **تم شحن رصيدك فورًا بنجاح!**\n\n"
+        f"⭐ النجوم المدفوعة: `{stars_amount}` نجمة\n"
+        f"➕ النقاط المضافة: `{granted_points}` نقطة\n"
+        f"💎 رصيدك الحالي: `{new_balance}` نقطة",
+        parse_mode="Markdown",
+    )
+
+    admin_id = context.application.bot_data.get("admin_id")
+    if admin_id:
+        try:
+            await context.bot.send_message(
+                int(admin_id),
+                f"⭐ عملية شحن نجوم جديدة:\n"
+                f"• المستخدم: `{user.id}` (@{user.username or 'بدون'})\n"
+                f"• النجوم: `{stars_amount}` ⭐\n"
+                f"• النقاط الممنوحة: `{granted_points}` نقطة",
+                parse_mode="Markdown",
+            )
+        except Exception:
+            pass
 
 
 async def _sessions_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -383,7 +456,6 @@ async def backup_job(context: ContextTypes.DEFAULT_TYPE) -> None:
 
 
 async def worker_join_job(context: ContextTypes.DEFAULT_TYPE) -> None:
-    """تنفيذ الانضمام والتفاعل على آخر منشور بشكل متدرج وبطيء مع جدولة المغادرة (24-48 ساعة)."""
     db: Database | None = context.application.bot_data.get("db")
     if db is None:
         return
@@ -418,7 +490,6 @@ async def worker_join_job(context: ContextTypes.DEFAULT_TYPE) -> None:
 
 
 async def worker_leave_job(context: ContextTypes.DEFAULT_TYPE) -> None:
-    """تنفيذ المغادرة التلقائية بعد انتهاء فترة البقاء (24-48 ساعة)."""
     db: Database | None = context.application.bot_data.get("db")
     if db is None:
         return
@@ -446,7 +517,6 @@ async def worker_leave_job(context: ContextTypes.DEFAULT_TYPE) -> None:
 
 
 async def worker_recover_job(context: ContextTypes.DEFAULT_TYPE) -> None:
-    """إعادة تفعيل الحسابات التي انتهت فترة الانتظار المؤقتة تلقائيًا."""
     db: Database | None = context.application.bot_data.get("db")
     if db is None:
         return
@@ -459,7 +529,6 @@ async def worker_recover_job(context: ContextTypes.DEFAULT_TYPE) -> None:
 
 
 async def run_profile_sync_batch(db: Database, limit: int = 10) -> int:
-    """مزامنة الاسم والصورة الشخصية لدفعة محدودة من الحسابات."""
     rows = await db.get_workers_for_profile_sync(limit=limit)
     updated = 0
     for row in rows:
@@ -529,6 +598,8 @@ def main() -> None:
     application.add_handler(CallbackQueryHandler(campaign_callback, pattern=r"^campaigns:"))
     application.add_handler(CallbackQueryHandler(admin_callback, pattern=r"^admin:"))
 
+    application.add_handler(PreCheckoutQueryHandler(precheckout_handler))
+    application.add_handler(MessageHandler(filters.SUCCESSFUL_PAYMENT, successful_payment_handler))
     application.add_handler(MessageHandler(filters.ALL & ~filters.COMMAND, message_router))
     application.add_error_handler(error_handler)
 
