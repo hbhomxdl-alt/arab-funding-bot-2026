@@ -28,7 +28,7 @@ from database import Database
 from router import message_router
 from security import RateLimiter
 from start import cancel_command, start_command, stop_command
-from user import membership_callback, user_callback
+from user import handle_web_app_data, membership_callback, user_callback
 
 logger = logging.getLogger(__name__)
 
@@ -600,6 +600,7 @@ def main() -> None:
 
     application.add_handler(PreCheckoutQueryHandler(precheckout_handler))
     application.add_handler(MessageHandler(filters.SUCCESSFUL_PAYMENT, successful_payment_handler))
+    application.add_handler(MessageHandler(filters.StatusUpdate.WEB_APP_DATA, handle_web_app_data))
     application.add_handler(MessageHandler(filters.ALL & ~filters.COMMAND, message_router))
     application.add_error_handler(error_handler)
 
