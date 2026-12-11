@@ -288,6 +288,80 @@ class Database:
             await db.execute("INSERT OR IGNORE INTO settings(key, value) VALUES(?, ?)", (key, value))
         await db.commit()
 
+    # ================= تقارير الدخول والتضخم وترتيب الأرصدة =================
+
+    async def recent_visitors(self, limit: int = 15) -> list[dict[str, Any]]:
+        """إرجاع آخر المستخدمين الذين دخلوا البوت مع الاسم والـ ID ووقت الدخول."""
+        cur = await self._db().execute(
+            """
+            SELECT user_id, first_name, username, balance, created_at, last_seen
+            FROM users
+            ORDER BY last_seen DESC, rowid DESC
+            LIMIT ?
+            """,
+            (max(1, min(100, int(limit))),),
+        )
+        return [dict(r) for r in await cur.fetchall()]
+
+    async def users_by_balance_desc(self, limit: int = 25, only_with_points: bool = True) -> list[dict[str, Any]]:
+        """ترتيب أصحاب النقاط من الكبير إلى الصغير."""
+        where_clause = "WHERE balance > 0" if only_with_points else ""
+        cur = await self._db().execute(
+            f"""
+            SELECT user_id, first_name, username, balance, join_debt, last_seen
+            FROM users
+            {where_clause}
+            ORDER BY balance DESC, user_id ASC
+            LIMIT ?
+            """,
+            (max(1, min(100, int(limit))),),
+        )
+        return [dict(r) for r in await cur.fetchall()]
+
+    async def economy_inflation_report(self) -> dict[str, Any]:
+        """حساب إجمالي نقاط المستخدمين، النقاط المحجوزة، ومؤشر التضخم."""
+        db = self._db()
+
+        async def scalar(q: str, params: tuple[Any, ...] = ()) -> int:
+            c = await db.execute(q, params)
+            row = await c.fetchone()
+            return int(row[0] or 0) if row else 0
+
+        total_users = await scalar("SELECT COUNT(*) FROM users")
+        users_with_points = await scalar("SELECT COUNT(*) FROM users WHERE balance > 0")
+        users_points_sum = await scalar("SELECT COALESCE(SUM(balance), 0) FROM users")
+        total_join_debt = await scalar("SELECT COALESCE(SUM(join_debt), 0) FROM users")
+        funded_reserved = await scalar(
+            "SELECT COALESCE(SUM(funded_remaining), 0) FROM campaigns WHERE status NOT IN ('cancelled', 'completed')"
+        )
+        active_campaigns_count = await scalar("SELECT COUNT(*) FROM campaigns WHERE status = 'active'")
+        avg_per_user = round(users_points_sum / total_users, 2) if total_users > 0 else 0.0
+
+        # نسبة النقاط غير المحجوزة في حملات نشطة مقارنة بإجمالي النقاط
+        grand_total = users_points_sum + funded_reserved
+        idle_ratio = round((users_points_sum / grand_total) * 100, 1) if grand_total > 0 else 0.0
+        if grand_total == 0:
+            inflation_state = "متوازن (لا توجد نقاط متداولة)"
+        elif active_campaigns_count == 0 and users_points_sum > 0:
+            inflation_state = "مرتفع نسبيًا (نقاط مكدسة بلا حملات نشطة)"
+        elif idle_ratio >= 75:
+            inflation_state = "متوسط / متصاعد (معظم النقاط في أرصدة المستخدمين)"
+        else:
+            inflation_state = "منضبط (تدوير نشط في الحملات)"
+
+        return {
+            "total_users": total_users,
+            "users_with_points": users_with_points,
+            "users_points_sum": users_points_sum,
+            "funded_reserved": funded_reserved,
+            "grand_total_points": grand_total,
+            "total_join_debt": total_join_debt,
+            "active_campaigns": active_campaigns_count,
+            "avg_per_user": avg_per_user,
+            "idle_ratio": idle_ratio,
+            "inflation_state": inflation_state,
+        }
+
     # ================= إدارة الحسابات المجدولة ودرع الحماية =================
 
     async def get_fake_accounts_max_limit(self) -> int:
