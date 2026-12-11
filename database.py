@@ -93,6 +93,15 @@ class Database:
             );
             CREATE INDEX IF NOT EXISTS idx_transactions_user ON transactions(user_id, tx_id DESC);
 
+            CREATE TABLE IF NOT EXISTS star_payments (
+                charge_id TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL,
+                stars_amount INTEGER NOT NULL CHECK(stars_amount > 0),
+                points_granted INTEGER NOT NULL CHECK(points_granted > 0),
+                created_at TEXT NOT NULL,
+                FOREIGN KEY(user_id) REFERENCES users(user_id)
+            );
+
             CREATE TABLE IF NOT EXISTS campaigns (
                 campaign_id INTEGER PRIMARY KEY AUTOINCREMENT,
                 owner_id INTEGER NOT NULL,
@@ -273,6 +282,7 @@ class Database:
             "default_campaign_reward": "20",
             "forced_join_reward": "30",
             "slow_join_reward": "20",
+            "stars_points_rate": "50",
             "transfer_min": "10",
             "transfer_max": "50000",
             "transfer_fee": "5",
@@ -288,10 +298,71 @@ class Database:
             await db.execute("INSERT OR IGNORE INTO settings(key, value) VALUES(?, ?)", (key, value))
         await db.commit()
 
+    # ================= شحن النجوم الفوري =================
+
+    async def grant_stars_purchase(
+        self,
+        user_id: int,
+        stars_amount: int,
+        charge_id: str,
+    ) -> tuple[bool, int, int, bool]:
+        """يمنح النقاط فوراً بعد دفع النجوم ويمنع التكرار بنفس charge_id."""
+        if stars_amount <= 0 or not charge_id:
+            return False, 0, 0, False
+
+        rate_raw = await self.get_setting("stars_points_rate", "50")
+        try:
+            rate = max(1, int(rate_raw))
+        except (TypeError, ValueError):
+            rate = 50
+
+        points_to_grant = stars_amount * rate
+
+        async with self.lock:
+            db = self._db()
+            await db.execute("BEGIN IMMEDIATE")
+            try:
+                dup = await db.execute(
+                    "SELECT points_granted FROM star_payments WHERE charge_id=?",
+                    (charge_id,),
+                )
+                dup_row = await dup.fetchone()
+                if dup_row:
+                    ucur = await db.execute("SELECT balance FROM users WHERE user_id=?", (user_id,))
+                    urow = await ucur.fetchone()
+                    bal = int(urow[0]) if urow else 0
+                    await db.rollback()
+                    return True, int(dup_row[0]), bal, True
+
+                ucur = await db.execute("SELECT balance FROM users WHERE user_id=?", (user_id,))
+                urow = await ucur.fetchone()
+                if not urow:
+                    await db.rollback()
+                    return False, 0, 0, False
+
+                now = utc_now()
+                await db.execute(
+                    "INSERT INTO star_payments(charge_id,user_id,stars_amount,points_granted,created_at) VALUES(?,?,?,?,?)",
+                    (charge_id, user_id, stars_amount, points_to_grant, now),
+                )
+                new_balance = await self._credit_with_join_debt_tx(
+                    db,
+                    user_id,
+                    points_to_grant,
+                    "stars_topup",
+                    f"شحن عبر {stars_amount} نجمة (سعر النجمة: {rate} نقطة)",
+                    charge_id,
+                    now,
+                )
+                await db.commit()
+                return True, points_to_grant, new_balance, False
+            except Exception:
+                await db.rollback()
+                raise
+
     # ================= تقارير الدخول والتضخم وترتيب الأرصدة =================
 
     async def recent_visitors(self, limit: int = 15) -> list[dict[str, Any]]:
-        """إرجاع آخر المستخدمين الذين دخلوا البوت مع الاسم والـ ID ووقت الدخول."""
         cur = await self._db().execute(
             """
             SELECT user_id, first_name, username, balance, created_at, last_seen
@@ -304,7 +375,6 @@ class Database:
         return [dict(r) for r in await cur.fetchall()]
 
     async def users_by_balance_desc(self, limit: int = 25, only_with_points: bool = True) -> list[dict[str, Any]]:
-        """ترتيب أصحاب النقاط من الكبير إلى الصغير."""
         where_clause = "WHERE balance > 0" if only_with_points else ""
         cur = await self._db().execute(
             f"""
@@ -319,7 +389,6 @@ class Database:
         return [dict(r) for r in await cur.fetchall()]
 
     async def economy_inflation_report(self) -> dict[str, Any]:
-        """حساب إجمالي نقاط المستخدمين، النقاط المحجوزة، ومؤشر التضخم."""
         db = self._db()
 
         async def scalar(q: str, params: tuple[Any, ...] = ()) -> int:
@@ -337,7 +406,6 @@ class Database:
         active_campaigns_count = await scalar("SELECT COUNT(*) FROM campaigns WHERE status = 'active'")
         avg_per_user = round(users_points_sum / total_users, 2) if total_users > 0 else 0.0
 
-        # نسبة النقاط غير المحجوزة في حملات نشطة مقارنة بإجمالي النقاط
         grand_total = users_points_sum + funded_reserved
         idle_ratio = round((users_points_sum / grand_total) * 100, 1) if grand_total > 0 else 0.0
         if grand_total == 0:
@@ -478,7 +546,6 @@ class Database:
             await self._db().commit()
 
     async def recover_expired_worker_floods(self) -> int:
-        """إعادة تفعيل الحسابات التي انتهت فترة الانتظار الخاصة بها."""
         now = datetime.now(timezone.utc)
         now_iso = now.isoformat(timespec="seconds")
         async with self.lock:
@@ -573,7 +640,6 @@ class Database:
         min_start_delay_sec: int = 12,
         max_start_delay_sec: int = 35,
     ) -> tuple[int, int]:
-        """يُجدول عددًا مطابقًا لـ target_members فقط مع فاصل زمني عشوائي بين كل حساب."""
         async with self.lock:
             db = self._db()
             await db.execute("BEGIN IMMEDIATE")
@@ -1686,7 +1752,6 @@ class Database:
         return dict(row) if row else None
 
     async def create_backup(self, backup_dir: Path) -> Path:
-        """Create a consistent SQLite online backup without blocking the event loop."""
         backup_dir.mkdir(parents=True, exist_ok=True)
         target = backup_dir / f"bot_{datetime.now().strftime('%Y%m%d_%H%M%S')}.db"
         source_path = self.path
