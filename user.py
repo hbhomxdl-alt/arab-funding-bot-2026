@@ -1,10 +1,17 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+import json
 import logging
 from zoneinfo import ZoneInfo
 
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, LabeledPrice, Update
+from telegram import (
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    LabeledPrice,
+    Update,
+    WebAppInfo,
+)
 from telegram.error import BadRequest
 from telegram.ext import ContextTypes
 
@@ -21,6 +28,7 @@ _DEFAULT_DAILY_REWARD = 5
 _MAX_DAILY_REWARD = 100_000
 _HOLD_HOURS = 24
 _MAX_STARS_AMOUNT = 10_000
+FUTURE_HUB_URL = "https://hbhoxmdl-alt.github.io/arab-funding-bot/future_hub.html"
 
 
 def _get_admin_id(context: ContextTypes.DEFAULT_TYPE) -> int | None:
@@ -227,6 +235,94 @@ async def _gate(query, context: ContextTypes.DEFAULT_TYPE, user_id: int) -> bool
     return True
 
 
+async def open_future_hub(query, context: ContextTypes.DEFAULT_TYPE, db: Database, user_id: int) -> None:
+    user = await db.get_user(user_id) or {}
+    bal = int(user.get("balance") or 0)
+    first_name = str(user.get("first_name") or "مستخدم").replace("&", "").replace("=", "")[:24]
+    hub_url = f"{FUTURE_HUB_URL}?pts={bal}&name={first_name}"
+
+    text = (
+        "🌌 **الشاشة المستقبلية (Future Hub)**\n\n"
+        f"💎 رصيدك الحالي: `{bal}` نقطة\n"
+        "• عدّاد حي للنقاط وشريط تقدم للرتبة\n"
+        "• اختصارات فورية للشحن والهدية اليومية والدعوة\n\n"
+        "اضغط على الزر بالأسفل لفتح الواجهة التفاعلية المتحركة:"
+    )
+    rows = [
+        [InlineKeyboardButton("🚀 تشغيل الشاشة المستقبلية", web_app=WebAppInfo(url=hub_url))],
+        [InlineKeyboardButton("🏠 العودة إلى القائمة الرئيسية", callback_data="user:home")],
+    ]
+    await _safe_edit(query, text, parse_mode="Markdown", reply_markup=InlineKeyboardMarkup(rows))
+
+
+async def handle_web_app_data(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    msg = update.effective_message
+    user = update.effective_user
+    if not msg or not user or not msg.web_app_data:
+        return
+
+    db: Database = context.application.bot_data["db"]
+    raw_data = msg.web_app_data.data or ""
+    try:
+        parsed = json.loads(raw_data)
+    except Exception:
+        parsed = {"action": raw_data}
+
+    action = str(parsed.get("action") or "").strip()
+
+    if action == "claim_daily_pulse":
+        raw_reward = await db.get_setting("daily_reward", str(_DEFAULT_DAILY_REWARD))
+        reward = _parse_daily_reward(raw_reward)
+        day = datetime.now(_TIMEZONE).date().isoformat()
+        ok, balance = await db.claim_daily(user.id, reward, day)
+        if ok:
+            await msg.reply_text(
+                f"⚡ **نبضة الهدية اليومية مكتملة!**\n🎁 حصلت على `{reward}` نقاط.\n💎 رصيدك الآن: `{balance}` نقطة.",
+                parse_mode="Markdown",
+            )
+        else:
+            await msg.reply_text(
+                f"⏳ استلمت هديتك اليومية بالفعل.\n💎 رصيدك الحالي: `{balance}` نقطة.",
+                parse_mode="Markdown",
+            )
+        return
+
+    if action == "open_stars_shop":
+        rate = await _get_stars_rate(db)
+        rows = [
+            [
+                InlineKeyboardButton(f"⭐ 5 نجوم ({5 * rate} نقطة)", callback_data="user:stars:5"),
+                InlineKeyboardButton(f"⭐ 10 نجوم ({10 * rate} نقطة)", callback_data="user:stars:10"),
+            ],
+            [InlineKeyboardButton("⭐ عدد نجوم مخصص", callback_data="user:stars:custom")],
+        ]
+        await msg.reply_text(
+            f"⭐ **الشحن الفوري بالنجوم**\nسعر النجمة حاليًا: `{rate}` نقطة.\nاختر الباقة:",
+            parse_mode="Markdown",
+            reply_markup=InlineKeyboardMarkup(rows),
+        )
+        return
+
+    if action == "open_crypto":
+        contact = _get_contact_username(context)
+        await msg.reply_text(
+            "🪙 **الشحن عبر العملات الرقمية**\nتواصل خاص مع صاحب البوت لإتمام الشحن:",
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("💬 تواصل خاص مع صاحب البوت", url=f"https://t.me/{contact.lstrip('@')}")]
+            ]),
+        )
+        return
+
+    if action == "open_referral":
+        me = await context.bot.get_me()
+        username = getattr(me, "username", None) or ""
+        link = f"https://t.me/{username}?start=ref_{user.id}" if username else f"ref_{user.id}"
+        await msg.reply_text(f"🤝 **رابط دعوتك الخاص:**\n`{link}`", parse_mode="Markdown")
+        return
+
+    await msg.reply_text("🌌 تم استقبال أمرك من الشاشة المستقبلية. اكتب /start لعرض القائمة الكاملة.")
+
+
 async def membership_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     await _safe_answer(query)
@@ -300,6 +396,10 @@ async def user_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     if data == "user:home":
         home_text = f"{leave_notice}\n\n✨ **القائمة الرئيسية**" if leave_notice else "✨ **القائمة الرئيسية**"
         await _safe_edit(query, home_text, parse_mode="Markdown", reply_markup=main_menu(is_admin, labels))
+        return
+
+    if data == "user:future_hub":
+        await open_future_hub(query, context, db, user_id)
         return
 
     if data == "user:account":
