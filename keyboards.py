@@ -12,6 +12,7 @@ DEFAULT_BUTTON_LABELS: dict[str, str] = {
     "shop": "🛒 الشحن والإعلانات",
     "daily": "🎁 الهدية اليومية",
     "my_campaigns": "📋 تمويلاتي",
+    "future_hub": "🌌 الشاشة المستقبلية",
 }
 
 BUTTON_TRANSLATIONS: dict[str, dict[str, str]] = {
@@ -35,6 +36,7 @@ BUTTON_TRANSLATIONS: dict[str, dict[str, str]] = {
         "shop": "🛒 Top-up & Ads",
         "daily": "🎁 Daily Gift",
         "my_campaigns": "📋 My Campaigns",
+        "future_hub": "🌌 Future Hub",
         "wallet": "💼 Wallet & History",
         "admin_panel": "🛠 Admin Panel",
         "admin_stats": "📊 Statistics",
@@ -53,6 +55,7 @@ BUTTON_TRANSLATIONS: dict[str, dict[str, str]] = {
         "shop": "🛒 Recargas y anuncios",
         "daily": "🎁 Regalo diario",
         "my_campaigns": "📋 Mis campañas",
+        "future_hub": "🌌 Centro futuro",
         "wallet": "💼 Billetera y movimientos",
         "admin_panel": "🛠 Panel de control",
         "admin_stats": "📊 Estadísticas",
@@ -71,6 +74,7 @@ BUTTON_TRANSLATIONS: dict[str, dict[str, str]] = {
         "shop": "🛒 Recharge & pubs",
         "daily": "🎁 Cadeau quotidien",
         "my_campaigns": "📋 Mes campagnes",
+        "future_hub": "🌌 Hub futur",
         "wallet": "💼 Portefeuille & historique",
         "admin_panel": "🛠 Panneau admin",
         "admin_stats": "📊 Statistiques",
@@ -89,6 +93,7 @@ BUTTON_TRANSLATIONS: dict[str, dict[str, str]] = {
         "shop": "🛒 Пополнение и реклама",
         "daily": "🎁 Ежедневный бонус",
         "my_campaigns": "📋 Мои кампании",
+        "future_hub": "🌌 Будущий хаб",
         "wallet": "💼 Кошелёк и история",
         "admin_panel": "🛠 Панель управления",
         "admin_stats": "📊 Статистика",
@@ -107,6 +112,7 @@ BUTTON_TRANSLATIONS: dict[str, dict[str, str]] = {
         "shop": "🛒 Yükleme ve Reklam",
         "daily": "🎁 Günlük Hediye",
         "my_campaigns": "📋 Kampanyalarım",
+        "future_hub": "🌌 Gelecek Merkezi",
         "wallet": "💼 Cüzdan ve Hareketler",
         "admin_panel": "🛠 Yönetim Paneli",
         "admin_stats": "📊 İstatistikler",
@@ -125,6 +131,7 @@ BUTTON_TRANSLATIONS: dict[str, dict[str, str]] = {
         "shop": "🛒 Top-up & Iklan",
         "daily": "🎁 Hadiah Harian",
         "my_campaigns": "📋 Kampanye Saya",
+        "future_hub": "🌌 Pusat Masa Depan",
         "wallet": "💼 Dompet & Riwayat",
         "admin_panel": "🛠 Panel Admin",
         "admin_stats": "📊 Statistik",
@@ -143,6 +150,7 @@ BUTTON_TRANSLATIONS: dict[str, dict[str, str]] = {
         "shop": "🛒 Recarga e anúncios",
         "daily": "🎁 Presente diário",
         "my_campaigns": "📋 Minhas campanhas",
+        "future_hub": "🌌 Hub futuro",
         "wallet": "💼 Carteira e histórico",
         "admin_panel": "🛠 Painel admin",
         "admin_stats": "📊 Estatísticas",
@@ -161,6 +169,7 @@ BUTTON_TRANSLATIONS: dict[str, dict[str, str]] = {
         "shop": "🛒 شارژ و تبلیغات",
         "daily": "🎁 هدیه روزانه",
         "my_campaigns": "📋 حمایت‌های من",
+        "future_hub": "🌌 هاب آینده",
         "wallet": "💼 کیف پول و تراکنش‌ها",
         "admin_panel": "🛠 پنل مدیریت",
         "admin_stats": "📊 آمارها",
@@ -179,6 +188,7 @@ BUTTON_TRANSLATIONS: dict[str, dict[str, str]] = {
         "shop": "🛒 Aufladen & Werbung",
         "daily": "🎁 Tägliches Geschenk",
         "my_campaigns": "📋 Meine Kampagnen",
+        "future_hub": "🌌 Future Hub",
         "wallet": "💼 Wallet & Verlauf",
         "admin_panel": "🛠 Admin-Panel",
         "admin_stats": "📊 Statistiken",
@@ -204,7 +214,6 @@ def _btn_text(key: str, lang: str, custom_labels: dict[str, str] | None) -> str:
     ar_pack = BUTTON_TRANSLATIONS["ar"]
     text = lang_pack.get(key) or ar_pack.get(key, key)
 
-    # إذا ضبط المدير تسمية مخصصة للأزرار في الإعدادات وكانت مختلفة عن الافتراضي العربي، نحترمها
     if isinstance(custom_labels, dict):
         custom_val = custom_labels.get(key)
         default_ar_val = DEFAULT_BUTTON_LABELS.get(key)
@@ -237,6 +246,9 @@ def main_menu(
         [
             InlineKeyboardButton(_btn_text("daily", lang, labels), callback_data="user:daily"),
             InlineKeyboardButton(_btn_text("my_campaigns", lang, labels), callback_data="campaigns:my"),
+        ],
+        [
+            InlineKeyboardButton(_btn_text("future_hub", lang, labels), callback_data="user:future_hub"),
         ],
         [
             InlineKeyboardButton(_btn_text("shop", lang, labels), callback_data="user:shop"),
