@@ -254,6 +254,71 @@ async def _render_settings_view(query, db: Database) -> None:
     await _safe_edit_message(query, text, parse_mode="Markdown", reply_markup=_settings_keyboard(maintenance))
 
 
+async def _render_visitors_view(query, db: Database) -> None:
+    visitors = await db.recent_visitors(limit=15)
+    lines = ["🕒 **سجل الداخلين إلى البوت (الاسم · ID · الوقت)**\n"]
+    if not visitors:
+        lines.append("• لا يوجد مستخدمون مسجلون بعد.")
+    else:
+        for idx, v in enumerate(visitors, start=1):
+            name = (v.get("first_name") or v.get("username") or "بدون اسم").replace("*", "").replace("`", "")[:22]
+            uid = v.get("user_id")
+            seen = str(v.get("last_seen") or "")[:19].replace("T", " ")
+            lines.append(f"{idx}. **{name}** | `{uid}`\n   🕒 `{seen}`")
+
+    markup = InlineKeyboardMarkup([
+        [InlineKeyboardButton("🔄 تحديث", callback_data="admin:visitors")],
+        [InlineKeyboardButton("⬅️ رجوع", callback_data="admin:home")],
+    ])
+    await _safe_edit_message(query, "\n".join(lines), parse_mode="Markdown", reply_markup=markup)
+
+
+async def _render_economy_view(query, db: Database) -> None:
+    eco = await db.economy_inflation_report()
+    text = (
+        "📈 **التضخم وإجمالي نقاط المستخدمين**\n\n"
+        f"• إجمالي نقاط جميع المستخدمين: `{eco['users_points_sum']}` نقطة\n"
+        f"• النقاط المحجوزة في التمويل: `{eco['funded_reserved']}` نقطة\n"
+        f"• إجمالي النقاط الكلي في النظام: `{eco['grand_total_points']}` نقطة\n"
+        f"• عدد الحسابات التي تملك نقاطًا: `{eco['users_with_points']}` / `{eco['total_users']}`\n"
+        f"• متوسط النقاط لكل مستخدم: `{eco['avg_per_user']}` نقطة\n"
+        f"• إجمالي سالب نقاط المغادرة: `{eco['total_join_debt']}` نقطة\n"
+        f"• نسبة النقاط غير المحجوزة: `{eco['idle_ratio']}%`\n"
+        f"• حالة التضخم: **{eco['inflation_state']}**"
+    )
+    markup = InlineKeyboardMarkup([
+        [
+            InlineKeyboardButton("🏆 ترتيب الأرصدة (كبير → صغير)", callback_data="admin:balances_desc"),
+            InlineKeyboardButton("🕒 سجل الداخلين", callback_data="admin:visitors"),
+        ],
+        [InlineKeyboardButton("🔄 تحديث", callback_data="admin:economy")],
+        [InlineKeyboardButton("⬅️ رجوع", callback_data="admin:home")],
+    ])
+    await _safe_edit_message(query, text, parse_mode="Markdown", reply_markup=markup)
+
+
+async def _render_balances_desc_view(query, db: Database) -> None:
+    rows = await db.users_by_balance_desc(limit=25, only_with_points=True)
+    lines = ["🏆 **الحسابات التي تملك نقاطًا (من الكبير إلى الصغير)**\n"]
+    if not rows:
+        lines.append("• لا يوجد أي حساب يملك نقاطًا حاليًا.")
+    else:
+        for idx, r in enumerate(rows, start=1):
+            name = (r.get("first_name") or r.get("username") or "بدون اسم").replace("*", "").replace("`", "")[:22]
+            uid = r.get("user_id")
+            bal = int(r.get("balance") or 0)
+            lines.append(f"{idx}. **{name}** (`{uid}`) — 💎 `{bal}` نقطة")
+
+    markup = InlineKeyboardMarkup([
+        [
+            InlineKeyboardButton("📈 التضخم والإجمالي", callback_data="admin:economy"),
+            InlineKeyboardButton("🔄 تحديث", callback_data="admin:balances_desc"),
+        ],
+        [InlineKeyboardButton("⬅️ رجوع", callback_data="admin:home")],
+    ])
+    await _safe_edit_message(query, "\n".join(lines), parse_mode="Markdown", reply_markup=markup)
+
+
 async def admin_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     if not await _is_admin(query, context) or not query or not query.from_user:
@@ -266,12 +331,38 @@ async def admin_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     if data == "admin:home":
         _clear_admin_flow(context)
         labels = await db.get_button_labels()
+        base_markup = admin_menu(labels)
+        extra_rows = [
+            [
+                InlineKeyboardButton("🕒 سجل الداخلين", callback_data="admin:visitors"),
+                InlineKeyboardButton("📈 التضخم والنقاط", callback_data="admin:economy"),
+            ],
+            [
+                InlineKeyboardButton("🏆 ترتيب الأرصدة (كبير → صغير)", callback_data="admin:balances_desc"),
+            ],
+        ]
+        merged_rows = list(base_markup.inline_keyboard) + extra_rows
         await _safe_edit_message(
             query,
             "🛠 **لوحة تحكم المدير**\nاختر القسم:",
             parse_mode="Markdown",
-            reply_markup=admin_menu(labels),
+            reply_markup=InlineKeyboardMarkup(merged_rows),
         )
+        return
+
+    if data == "admin:visitors":
+        _clear_admin_flow(context)
+        await _render_visitors_view(query, db)
+        return
+
+    if data == "admin:economy":
+        _clear_admin_flow(context)
+        await _render_economy_view(query, db)
+        return
+
+    if data == "admin:balances_desc":
+        _clear_admin_flow(context)
+        await _render_balances_desc_view(query, db)
         return
 
     if data == "admin:workers_menu":
@@ -377,10 +468,12 @@ async def admin_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
     if data == "admin:stats":
         stats = await db.admin_stats()
+        eco = await db.economy_inflation_report()
         text = (
             "📊 **إحصائيات البوت**\n\n"
             f"👥 المستخدمون: {stats['users']}\n"
             f"💰 النقاط المتداولة والمحجوزة: {stats['points']}\n"
+            f"💎 إجمالي أرصدة المستخدمين: {eco['users_points_sum']}\n"
             f"🟢 التمويل النشط: {stats['active']}\n"
             f"🕒 تمويل قيد المراجعة: {stats['pending']}\n"
             f"✅ التمويل المكتمل: {stats['completed']}\n"
