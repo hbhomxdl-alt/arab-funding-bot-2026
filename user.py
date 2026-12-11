@@ -28,7 +28,7 @@ _DEFAULT_DAILY_REWARD = 5
 _MAX_DAILY_REWARD = 100_000
 _HOLD_HOURS = 24
 _MAX_STARS_AMOUNT = 10_000
-FUTURE_HUB_URL = "https://hbhoxmdl-alt.github.io/arab-funding-bot/arab-funding-bot-2026/future_hub.html"
+FUTURE_HUB_URL = "https://hbhomxdl-alt.github.io/arab-funding-bot-2026/arab-funding-bot-2026/future_hub.html"
 
 
 def _get_admin_id(context: ContextTypes.DEFAULT_TYPE) -> int | None:
