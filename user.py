@@ -54,6 +54,19 @@ def _parse_daily_reward(raw_value: str) -> int:
         return _DEFAULT_DAILY_REWARD
 
 
+def _get_user_lang(user_row: dict | None, tg_user=None) -> str:
+    supported = {"ar", "en", "es", "fr", "ru", "tr", "id", "pt", "fa", "de", "zh", "ko", "ja"}
+    if isinstance(user_row, dict):
+        db_lang = str(user_row.get("lang") or "").strip().lower().split("-")[0]
+        if db_lang in supported:
+            return db_lang
+    if tg_user and getattr(tg_user, "language_code", None):
+        tg_lang = str(tg_user.language_code).strip().lower().split("-")[0]
+        if tg_lang in supported:
+            return tg_lang
+    return "ar"
+
+
 async def _get_stars_rate(db: Database) -> int:
     raw = await db.get_setting("stars_points_rate", "50")
     try:
@@ -239,7 +252,8 @@ async def open_future_hub(query, context: ContextTypes.DEFAULT_TYPE, db: Databas
     user = await db.get_user(user_id) or {}
     bal = int(user.get("balance") or 0)
     first_name = str(user.get("first_name") or "مستخدم").replace("&", "").replace("=", "")[:24]
-    hub_url = f"{FUTURE_HUB_URL}?pts={bal}&name={first_name}"
+    lang = _get_user_lang(user, getattr(query, "from_user", None))
+    hub_url = f"{FUTURE_HUB_URL}?pts={bal}&name={first_name}&lang={lang}"
 
     text = (
         "🌌 **الشاشة المستقبلية (Future Hub)**\n\n"
@@ -334,6 +348,8 @@ async def membership_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
     admin_id = _get_admin_id(context)
     is_admin = admin_id is not None and user_id == admin_id
     labels = await db.get_button_labels()
+    user_row = await db.get_user(user_id)
+    lang = _get_user_lang(user_row, query.from_user)
 
     if await db.is_banned(user_id):
         await _safe_edit(query, "🚫 حسابك موقوف عن استخدام البوت.")
@@ -370,7 +386,7 @@ async def membership_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
         query,
         f"{prefix}✅ تم التحقق من اشتراكك بنجاح.",
         parse_mode="Markdown",
-        reply_markup=main_menu(is_admin, labels),
+        reply_markup=main_menu(is_admin, labels, lang),
     )
 
 
@@ -386,6 +402,8 @@ async def user_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     admin_id = _get_admin_id(context)
     is_admin = admin_id is not None and user_id == admin_id
     labels = await db.get_button_labels()
+    user_row = await db.get_user(user_id)
+    lang = _get_user_lang(user_row, query.from_user)
 
     if not await _gate(query, context, user_id):
         return
@@ -395,7 +413,7 @@ async def user_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
 
     if data == "user:home":
         home_text = f"{leave_notice}\n\n✨ **القائمة الرئيسية**" if leave_notice else "✨ **القائمة الرئيسية**"
-        await _safe_edit(query, home_text, parse_mode="Markdown", reply_markup=main_menu(is_admin, labels))
+        await _safe_edit(query, home_text, parse_mode="Markdown", reply_markup=main_menu(is_admin, labels, lang))
         return
 
     if data == "user:future_hub":
@@ -403,7 +421,7 @@ async def user_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         return
 
     if data == "user:account":
-        user = await db.get_user(user_id)
+        user = user_row or await db.get_user(user_id)
         if not user:
             await _safe_edit(query, "تعذر العثور على بيانات حسابك.", reply_markup=back_home)
             return
@@ -434,7 +452,7 @@ async def user_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         return
 
     if data == "user:wallet":
-        user = await db.get_user(user_id)
+        user = user_row or await db.get_user(user_id)
         if not user:
             await _safe_edit(query, "تعذر العثور على بيانات حسابك.", reply_markup=back_home)
             return
@@ -460,7 +478,7 @@ async def user_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         t_min = await db.get_setting("transfer_min", "10")
         t_max = await db.get_setting("transfer_max", "50000")
         t_fee = await db.get_setting("transfer_fee", "5")
-        user = await db.get_user(user_id) or {}
+        user = user_row or await db.get_user(user_id) or {}
         bal = int(user.get("balance") or 0)
         context.user_data["flow"] = "user_transfer_target"
         context.user_data["flow_data"] = {}
