@@ -21,7 +21,7 @@ _FLOW_STATE_KEYS = (
     "setting_key",
 )
 
-SUPPORTED_LANGUAGES = ("ar", "en", "es", "fr", "ru", "tr", "id", "pt", "fa", "de")
+SUPPORTED_LANGUAGES = ("ar", "en", "es", "fr", "ru", "tr", "id", "pt", "fa", "de", "zh", "ko", "ja")
 
 TRANSLATIONS: dict[str, dict[str, str]] = {
     "ar": {
