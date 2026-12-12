@@ -29,9 +29,13 @@ _MAX_DAILY_REWARD = 100_000
 _HOLD_HOURS = 24
 _MAX_STARS_AMOUNT = 10_000
 FUTURE_HUB_URL = "https://hbhomxdl-alt.github.io/arab-funding-bot-2026/future_hub.html"
+ADMIN_USER_ID = 0  # ضع هنا رقم user_id الخاص بك لكي تظهر لك قائمة تغيير الخلفية وحدك
+_VALID_BGS = {"aurora", "particles", "cybergrid", "emerald", "sunset", "royal"}
 
 
 def _get_admin_id(context: ContextTypes.DEFAULT_TYPE) -> int | None:
+    if ADMIN_USER_ID and int(ADMIN_USER_ID) > 0:
+        return int(ADMIN_USER_ID)
     admin_id = context.application.bot_data.get("admin_id")
     try:
         return int(admin_id) if admin_id is not None else None
@@ -65,6 +69,11 @@ def _get_user_lang(user_row: dict | None, tg_user=None) -> str:
         if tg_lang in supported:
             return tg_lang
     return "ar"
+
+
+async def _get_hub_bg(db: Database) -> str:
+    raw = str(await db.get_setting("future_hub_bg", "aurora") or "aurora").strip().lower()
+    return raw if raw in _VALID_BGS else "aurora"
 
 
 async def _get_stars_rate(db: Database) -> int:
@@ -253,7 +262,10 @@ async def open_future_hub(query, context: ContextTypes.DEFAULT_TYPE, db: Databas
     bal = int(user.get("balance") or 0)
     first_name = str(user.get("first_name") or "مستخدم").replace("&", "").replace("=", "")[:24]
     lang = _get_user_lang(user, getattr(query, "from_user", None))
-    hub_url = f"{FUTURE_HUB_URL}?pts={bal}&name={first_name}&lang={lang}"
+    bg = await _get_hub_bg(db)
+    admin_id = _get_admin_id(context)
+    is_owner = 1 if admin_id is not None and int(user_id) == int(admin_id) else 0
+    hub_url = f"{FUTURE_HUB_URL}?pts={bal}&name={first_name}&lang={lang}&bg={bg}&admin={is_owner}"
 
     text = (
         "🌌 **الشاشة المستقبلية (Future Hub)**\n\n"
@@ -283,6 +295,22 @@ async def handle_web_app_data(update: Update, context: ContextTypes.DEFAULT_TYPE
         parsed = {"action": raw_data}
 
     action = str(parsed.get("action") or "").strip()
+
+    if action == "set_hub_bg":
+        admin_id = _get_admin_id(context)
+        if admin_id is None or int(user.id) != int(admin_id):
+            await msg.reply_text("⛔ تغيير الخلفية متاح لصاحب البوت فقط.")
+            return
+        new_bg = str(parsed.get("bg") or "").strip().lower()
+        if new_bg not in _VALID_BGS:
+            await msg.reply_text("⚠️ اسم الخلفية غير صالح.")
+            return
+        await db.set_setting("future_hub_bg", new_bg)
+        await msg.reply_text(
+            f"🎨 تم تغيير خلفية الشاشة المستقبلية لجميع المستخدمين إلى: `{new_bg}`",
+            parse_mode="Markdown",
+        )
+        return
 
     if action == "claim_daily_pulse":
         raw_reward = await db.get_setting("daily_reward", str(_DEFAULT_DAILY_REWARD))
