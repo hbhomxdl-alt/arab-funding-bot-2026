@@ -31,6 +31,7 @@
       padding: 18px;
       overflow-x: hidden;
       position: relative;
+      transition: background 0.4s ease;
     }
 
     /* طبقات الخلفية المتحركة */
@@ -46,8 +47,9 @@
       position: absolute;
       border-radius: 50%;
       filter: blur(65px);
-      opacity: 0.55;
+      opacity: 0.58;
       animation: driftOrb 12s ease-in-out infinite alternate;
+      transition: background 0.5s ease;
     }
 
     .orb-1 {
@@ -86,11 +88,12 @@
       position: absolute;
       inset: 0;
       background-image:
-        linear-gradient(rgba(34, 211, 238, 0.05) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(168, 85, 247, 0.05) 1px, transparent 1px);
+        linear-gradient(rgba(34, 211, 238, 0.06) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(168, 85, 247, 0.06) 1px, transparent 1px);
       background-size: 30px 30px;
       opacity: 0.35;
       animation: moveGrid 18s linear infinite;
+      transition: opacity 0.4s ease;
     }
 
     @keyframes moveGrid {
@@ -101,7 +104,7 @@
     .particle {
       position: absolute;
       border-radius: 50%;
-      background: rgba(255, 255, 255, 0.75);
+      background: rgba(255, 255, 255, 0.78);
       box-shadow: 0 0 10px var(--cyan);
       animation: floatParticle linear infinite;
     }
@@ -114,29 +117,34 @@
     }
 
     /* أنماط الخلفيات المتحركة */
-    body[data-bg="particles"] .orb-1 { background: rgba(56, 189, 248, 0.35); }
-    body[data-bg="particles"] .orb-2 { background: rgba(236, 72, 153, 0.32); }
-    body[data-bg="particles"] .orb-3 { background: rgba(250, 204, 21, 0.22); }
+    body[data-bg="particles"] { --bg: #080b18; }
+    body[data-bg="particles"] .orb-1 { background: rgba(56, 189, 248, 0.42); }
+    body[data-bg="particles"] .orb-2 { background: rgba(236, 72, 153, 0.4); }
+    body[data-bg="particles"] .orb-3 { background: rgba(250, 204, 21, 0.28); }
     body[data-bg="particles"] .grid-overlay { opacity: 0.12; }
 
-    body[data-bg="cybergrid"] .orb-1 { background: rgba(34, 211, 238, 0.5); }
-    body[data-bg="cybergrid"] .orb-2 { background: rgba(59, 130, 246, 0.45); }
-    body[data-bg="cybergrid"] .orb-3 { background: rgba(168, 85, 247, 0.35); }
-    body[data-bg="cybergrid"] .grid-overlay { opacity: 0.85; }
+    body[data-bg="cybergrid"] { --bg: #050a14; }
+    body[data-bg="cybergrid"] .orb-1 { background: rgba(34, 211, 238, 0.52); }
+    body[data-bg="cybergrid"] .orb-2 { background: rgba(59, 130, 246, 0.48); }
+    body[data-bg="cybergrid"] .orb-3 { background: rgba(168, 85, 247, 0.36); }
+    body[data-bg="cybergrid"] .grid-overlay { opacity: 0.88; }
 
-    body[data-bg="emerald"] .orb-1 { background: rgba(16, 185, 129, 0.48); }
-    body[data-bg="emerald"] .orb-2 { background: rgba(6, 182, 212, 0.4); }
+    body[data-bg="emerald"] { --bg: #041210; }
+    body[data-bg="emerald"] .orb-1 { background: rgba(16, 185, 129, 0.5); }
+    body[data-bg="emerald"] .orb-2 { background: rgba(6, 182, 212, 0.42); }
     body[data-bg="emerald"] .orb-3 { background: rgba(139, 92, 246, 0.25); }
     body[data-bg="emerald"] .grid-overlay { opacity: 0.22; }
 
-    body[data-bg="sunset"] .orb-1 { background: rgba(249, 115, 22, 0.45); }
-    body[data-bg="sunset"] .orb-2 { background: rgba(236, 72, 153, 0.42); }
-    body[data-bg="sunset"] .orb-3 { background: rgba(168, 85, 247, 0.32); }
+    body[data-bg="sunset"] { --bg: #140712; }
+    body[data-bg="sunset"] .orb-1 { background: rgba(249, 115, 22, 0.48); }
+    body[data-bg="sunset"] .orb-2 { background: rgba(236, 72, 153, 0.45); }
+    body[data-bg="sunset"] .orb-3 { background: rgba(168, 85, 247, 0.34); }
     body[data-bg="sunset"] .grid-overlay { opacity: 0.16; }
 
-    body[data-bg="royal"] .orb-1 { background: rgba(99, 102, 241, 0.5); }
-    body[data-bg="royal"] .orb-2 { background: rgba(14, 165, 233, 0.42); }
-    body[data-bg="royal"] .orb-3 { background: rgba(236, 72, 153, 0.26); }
+    body[data-bg="royal"] { --bg: #08081a; }
+    body[data-bg="royal"] .orb-1 { background: rgba(99, 102, 241, 0.52); }
+    body[data-bg="royal"] .orb-2 { background: rgba(14, 165, 233, 0.44); }
+    body[data-bg="royal"] .orb-3 { background: rgba(236, 72, 153, 0.28); }
     body[data-bg="royal"] .grid-overlay { opacity: 0.3; }
 
     .wrap {
@@ -160,7 +168,7 @@
     .select-ctrl {
       flex: 1;
       min-width: 130px;
-      background: rgba(15, 23, 42, 0.9);
+      background: rgba(15, 23, 42, 0.92);
       color: var(--text);
       border: 1px solid var(--border);
       border-radius: 12px;
@@ -387,7 +395,7 @@
 
     <div class="holo-card">
       <div class="top-row">
-        <span class="badge">⚡ FUTURE CORE v3.0</span>
+        <span class="badge">⚡ FUTURE CORE v3.2</span>
         <span class="badge" id="rankBadge">رتبة: مبادر</span>
       </div>
       <div class="user-name" id="userName">مرحباً بك في الشاشة المستقبلية</div>
@@ -463,7 +471,8 @@
         q3: "الشحن بالنجوم لمنح فوري بدون انتظار",
         q3Tag: "فوري ⚡",
         sending: "⏳ جارٍ إرسال الأمر إلى البوت...",
-        selected: "تم اختيار: "
+        selected: "تم اختيار: ",
+        bgSaved: "🎨 تم تطبيق الخلفية: "
       },
       en: {
         dir: "ltr",
@@ -485,16 +494,17 @@
         q3: "Stars top-up for instant credit",
         q3Tag: "Instant ⚡",
         sending: "⏳ Sending command to bot...",
-        selected: "Selected: "
+        selected: "Selected: ",
+        bgSaved: "🎨 Background applied: "
       },
-      es: { dir: "ltr", unit: "puntos activos", progress: "Progreso al siguiente nivel", rank1: "Rango: Líder Estelar 🌟", rank2: "Rango: En ascenso 🚀", rank3: "Rango: Inicial ⚡", stars: "⭐ Recarga con Stars", daily: "🎁 Pulso diario", ref: "🤝 Invitar amigos", earn: "💎 Ganar puntos", crypto: "🪙 Recarga cripto", questsTitle: "🧭 Misiones rápidas", q1: "Reclama tu regalo diario en el bot", q1Tag: "Disponible", q2: "Invita a un amigo y activa su cuenta", q2Tag: "+Bono", q3: "Recarga con Stars al instante", q3Tag: "Al instante ⚡", sending: "⏳ Enviando al bot...", selected: "Elegido: " },
-      fr: { dir: "ltr", unit: "points actifs", progress: "Progression vers le niveau suivant", rank1: "Rang : Commandant 🌟", rank2: "Rang : Ascendant 🚀", rank3: "Rang : Initié ⚡", stars: "⭐ Recharge Stars instantanée", daily: "🎁 Cadeau quotidien", ref: "🤝 Inviter des amis", earn: "💎 Gagner des points", crypto: "🪙 Recharge crypto", questsTitle: "🧭 Quêtes rapides", q1: "Réclamez votre cadeau quotidien", q1Tag: "Disponible", q2: "Invitez un ami et activez son compte", q2Tag: "+Bonus", q3: "Recharge Stars instantanée", q3Tag: "Instantané ⚡", sending: "⏳ Envoi au bot...", selected: "Choisi : " },
-      ru: { dir: "ltr", unit: "активных баллов", progress: "Прогресс до следующего уровня", rank1: "Ранг: Лидер звёзд 🌟", rank2: "Ранг: Восходящий 🚀", rank3: "Ранг: Новичок ⚡", stars: "⭐ Пополнение за Stars", daily: "🎁 Ежедневный бонус", ref: "🤝 Пригласить друзей", earn: "💎 Заработать баллы", crypto: "🪙 Крипто-пополнение", questsTitle: "🧭 Быстрые задания", q1: "Заберите ежедневный бонус в боте", q1Tag: "Доступно", q2: "Пригласите друга и активируйте", q2Tag: "+Бонус", q3: "Мгновенное начисление за Stars", q3Tag: "Моментально ⚡", sending: "⏳ Отправка боту...", selected: "Выбрано: " },
-      tr: { dir: "ltr", unit: "aktif puan", progress: "Sonraki seviyeye ilerleme", rank1: "Rütbe: Yıldız Lideri 🌟", rank2: "Rütbe: Yükselen 🚀", rank3: "Rütbe: Başlangıç ⚡", stars: "⭐ Anında Stars Yükleme", daily: "🎁 Günlük Hediye Nabzı", ref: "🤝 Arkadaş Davet Et", earn: "💎 Puan Kazan", crypto: "🪙 Kripto Yükleme", questsTitle: "🧭 Hızlı Görevler", q1: "Bottaki günlük hediyeni al", q1Tag: "Mevcut", q2: "Arkadaş davet et ve aktifleştir", q2Tag: "+Bonus", q3: "Anında bakiye için Stars yükle", q3Tag: "Anında ⚡", sending: "⏳ Bota gönderiliyor...", selected: "Seçildi: " },
-      id: { dir: "ltr", unit: "poin aktif", progress: "Progres ke level berikutnya", rank1: "Peringkat: Pemimpin Bintang 🌟", rank2: "Peringkat: Naik Daun 🚀", rank3: "Peringkat: Pemula ⚡", stars: "⭐ Top-up Stars Instan", daily: "🎁 Hadiah Harian", ref: "🤝 Undang Teman", earn: "💎 Kumpulkan Poin", crypto: "🪙 Top-up Kripto", questsTitle: "🧭 Misi Cepat", q1: "Klaim hadiah harian di bot", q1Tag: "Tersedia", q2: "Undang teman & aktifkan akun", q2Tag: "+Bonus", q3: "Top-up Stars langsung masuk", q3Tag: "Instan ⚡", sending: "⏳ Mengirim ke bot...", selected: "Dipilih: " },
-      pt: { dir: "ltr", unit: "pontos ativos", progress: "Progresso para o próximo nível", rank1: "Rank: Líder Estelar 🌟", rank2: "Rank: Em ascensão 🚀", rank3: "Rank: Iniciante ⚡", stars: "⭐ Recarga com Stars", daily: "🎁 Presente diário", ref: "🤝 Convidar amigos", earn: "💎 Ganhar pontos", crypto: "🪙 Recarga cripto", questsTitle: "🧭 Missões rápidas", q1: "Resgate seu presente diário no bot", q1Tag: "Disponível", q2: "Convide um amigo e ative a conta", q2Tag: "+Bônus", q3: "Recarga com Stars instantânea", q3Tag: "Instantâneo ⚡", sending: "⏳ Enviando ao bot...", selected: "Selecionado: " },
-      fa: { dir: "rtl", unit: "امتیاز فعال", progress: "پیشرفت تا سطح بعدی", rank1: "رتبه: رهبر ستاره‌ها 🌟", rank2: "رتبه: رو به رشد 🚀", rank3: "رتبه: آغازگر ⚡", stars: "⭐ شارژ فوری با Stars", daily: "🎁 هدیه روزانه", ref: "🤝 دعوت دوستان", earn: "💎 کسب امتیاز", crypto: "🪙 شارژ رمزارز", questsTitle: "🧭 ماموریت‌های سریع", q1: "دریافت هدیه روزانه در ربات", q1Tag: "فعال", q2: "دعوت دوست و فعال‌سازی حساب", q2Tag: "+پاداش", q3: "شارژ با Stars بدون انتظار", q3Tag: "فوری ⚡", sending: "⏳ در حال ارسال به ربات...", selected: "انتخاب شد: " },
-      de: { dir: "ltr", unit: "aktive Punkte", progress: "Fortschritt zum nächsten Level", rank1: "Rang: Sternenführer 🌟", rank2: "Rang: Aufsteiger 🚀", rank3: "Rang: Starter ⚡", stars: "⭐ Sofortige Stars-Aufladung", daily: "🎁 Täglicher Bonus", ref: "🤝 Freunde einladen", earn: "💎 Punkte sammeln", crypto: "🪙 Krypto-Aufladung", questsTitle: "🧭 Schnelle Aufgaben", q1: "Täglichen Bonus im Bot holen", q1Tag: "Verfügbar", q2: "Freund einladen & aktivieren", q2Tag: "+Bonus", q3: "Sofortgutschrift per Stars", q3Tag: "Sofort ⚡", sending: "⏳ Sende an Bot...", selected: "Gewählt: " },
+      es: { dir: "ltr", unit: "puntos activos", progress: "Progreso al siguiente nivel", rank1: "Rango: Líder Estelar 🌟", rank2: "Rango: En ascenso 🚀", rank3: "Rango: Inicial ⚡", stars: "⭐ Recarga con Stars", daily: "🎁 Pulso diario", ref: "🤝 Invitar amigos", earn: "💎 Ganar puntos", crypto: "🪙 Recarga cripto", questsTitle: "🧭 Misiones rápidas", q1: "Reclama tu regalo diario en el bot", q1Tag: "Disponible", q2: "Invita a un amigo y activa su cuenta", q2Tag: "+Bono", q3: "Recarga con Stars al instante", q3Tag: "Al instante ⚡", sending: "⏳ Enviando al bot...", selected: "Elegido: ", bgSaved: "🎨 Fondo aplicado: " },
+      fr: { dir: "ltr", unit: "points actifs", progress: "Progression vers le niveau suivant", rank1: "Rang : Commandant 🌟", rank2: "Rang : Ascendant 🚀", rank3: "Rang : Initié ⚡", stars: "⭐ Recharge Stars instantanée", daily: "🎁 Cadeau quotidien", ref: "🤝 Inviter des amis", earn: "💎 Gagner des points", crypto: "🪙 Recharge crypto", questsTitle: "🧭 Quêtes rapides", q1: "Réclamez votre cadeau quotidien", q1Tag: "Disponible", q2: "Invitez un ami et activez son compte", q2Tag: "+Bonus", q3: "Recharge Stars instantanée", q3Tag: "Instantané ⚡", sending: "⏳ Envoi au bot...", selected: "Choisi : ", bgSaved: "🎨 Fond appliqué : " },
+      ru: { dir: "ltr", unit: "активных баллов", progress: "Прогресс до следующего уровня", rank1: "Ранг: Лидер звёзд 🌟", rank2: "Ранг: Восходящий 🚀", rank3: "Ранг: Новичок ⚡", stars: "⭐ Пополнение за Stars", daily: "🎁 Ежедневный бонус", ref: "🤝 Пригласить друзей", earn: "💎 Заработать баллы", crypto: "🪙 Крипто-пополнение", questsTitle: "🧭 Быстрые задания", q1: "Заберите ежедневный бонус в боте", q1Tag: "Доступно", q2: "Пригласите друга и активируйте", q2Tag: "+Бонус", q3: "Мгновенное начисление за Stars", q3Tag: "Моментально ⚡", sending: "⏳ Отправка боту...", selected: "Выбрано: ", bgSaved: "🎨 Фон применён: " },
+      tr: { dir: "ltr", unit: "aktif puan", progress: "Sonraki seviyeye ilerleme", rank1: "Rütbe: Yıldız Lideri 🌟", rank2: "Rütbe: Yükselen 🚀", rank3: "Rütbe: Başlangıç ⚡", stars: "⭐ Anında Stars Yükleme", daily: "🎁 Günlük Hediye Nabzı", ref: "🤝 Arkadaş Davet Et", earn: "💎 Puan Kazan", crypto: "🪙 Kripto Yükleme", questsTitle: "🧭 Hızlı Görevler", q1: "Bottaki günlük hediyeni al", q1Tag: "Mevcut", q2: "Arkadaş davet et ve aktifleştir", q2Tag: "+Bonus", q3: "Anında bakiye için Stars yükle", q3Tag: "Anında ⚡", sending: "⏳ Bota gönderiliyor...", selected: "Seçildi: ", bgSaved: "🎨 Arka plan uygulandı: " },
+      id: { dir: "ltr", unit: "poin aktif", progress: "Progres ke level berikutnya", rank1: "Peringkat: Pemimpin Bintang 🌟", rank2: "Peringkat: Naik Daun 🚀", rank3: "Peringkat: Pemula ⚡", stars: "⭐ Top-up Stars Instan", daily: "🎁 Hadiah Harian", ref: "🤝 Undang Teman", earn: "💎 Kumpulkan Poin", crypto: "🪙 Top-up Kripto", questsTitle: "🧭 Misi Cepat", q1: "Klaim hadiah harian di bot", q1Tag: "Tersedia", q2: "Undang teman & aktifkan akun", q2Tag: "+Bonus", q3: "Top-up Stars langsung masuk", q3Tag: "Instan ⚡", sending: "⏳ Mengirim ke bot...", selected: "Dipilih: ", bgSaved: "🎨 Latar diterapkan: " },
+      pt: { dir: "ltr", unit: "pontos ativos", progress: "Progresso para o próximo nível", rank1: "Rank: Líder Estelar 🌟", rank2: "Rank: Em ascensão 🚀", rank3: "Rank: Iniciante ⚡", stars: "⭐ Recarga com Stars", daily: "🎁 Presente diário", ref: "🤝 Convidar amigos", earn: "💎 Ganhar pontos", crypto: "🪙 Recarga cripto", questsTitle: "🧭 Missões rápidas", q1: "Resgate seu presente diário no bot", q1Tag: "Disponível", q2: "Convide um amigo e ative a conta", q2Tag: "+Bônus", q3: "Recarga com Stars instantânea", q3Tag: "Instantâneo ⚡", sending: "⏳ Enviando ao bot...", selected: "Selecionado: ", bgSaved: "🎨 Fundo aplicado: " },
+      fa: { dir: "rtl", unit: "امتیاز فعال", progress: "پیشرفت تا سطح بعدی", rank1: "رتبه: رهبر ستاره‌ها 🌟", rank2: "رتبه: رو به رشد 🚀", rank3: "رتبه: آغازگر ⚡", stars: "⭐ شارژ فوری با Stars", daily: "🎁 هدیه روزانه", ref: "🤝 دعوت دوستان", earn: "💎 کسب امتیاز", crypto: "🪙 شارژ رمزارز", questsTitle: "🧭 ماموریت‌های سریع", q1: "دریافت هدیه روزانه در ربات", q1Tag: "فعال", q2: "دعوت دوست و فعال‌سازی حساب", q2Tag: "+پاداش", q3: "شارژ با Stars بدون انتظار", q3Tag: "فوری ⚡", sending: "⏳ در حال ارسال به ربات...", selected: "انتخاب شد: ", bgSaved: "🎨 پس‌زمینه اعمال شد: " },
+      de: { dir: "ltr", unit: "aktive Punkte", progress: "Fortschritt zum nächsten Level", rank1: "Rang: Sternenführer 🌟", rank2: "Rang: Aufsteiger 🚀", rank3: "Rang: Starter ⚡", stars: "⭐ Sofortige Stars-Aufladung", daily: "🎁 Täglicher Bonus", ref: "🤝 Freunde einladen", earn: "💎 Punkte sammeln", crypto: "🪙 Krypto-Aufladung", questsTitle: "🧭 Schnelle Aufgaben", q1: "Täglichen Bonus im Bot holen", q1Tag: "Verfügbar", q2: "Freund einladen & aktivieren", q2Tag: "+Bonus", q3: "Sofortgutschrift per Stars", q3Tag: "Sofort ⚡", sending: "⏳ Sende an Bot...", selected: "Gewählt: ", bgSaved: "🎨 Hintergrund aktiv: " },
       zh: {
         dir: "ltr",
         unit: "有效积分",
@@ -515,7 +525,8 @@
         q3: "使用 Stars 即时到账",
         q3Tag: "即时 ⚡",
         sending: "⏳ 正在发送指令到机器人...",
-        selected: "已选择："
+        selected: "已选择：",
+        bgSaved: "🎨 已应用背景："
       },
       ko: {
         dir: "ltr",
@@ -537,7 +548,8 @@
         q3: "Stars 충전으로 즉시 지급",
         q3Tag: "즉시 ⚡",
         sending: "⏳ 봇으로 명령 전송 중...",
-        selected: "선택됨: "
+        selected: "선택됨: ",
+        bgSaved: "🎨 배경 적용됨: "
       },
       ja: {
         dir: "ltr",
@@ -559,7 +571,8 @@
         q3: "Starsチャージですぐ反映",
         q3Tag: "即時 ⚡",
         sending: "⏳ Botにコマンド送信中...",
-        selected: "選択済み："
+        selected: "選択済み：",
+        bgSaved: "🎨 背景を適用しました: "
       }
     };
 
@@ -597,14 +610,20 @@
       bgSelectEl.style.display = "none";
     }
 
+    let currentLang = "ar";
     function changeBg(mode) {
       document.body.setAttribute("data-bg", mode);
+      try { localStorage.setItem("future_hub_bg", mode); } catch (e) {}
+      const pack = I18N[currentLang] || I18N.ar;
+      const toast = document.getElementById("statusToast");
+      if (toast) toast.textContent = `${pack.bgSaved}${mode}`;
       if (isOwner && tg && typeof tg.sendData === "function") {
-        tg.sendData(JSON.stringify({ action: "set_hub_bg", bg: mode, ts: Date.now() }));
+        try {
+          tg.sendData(JSON.stringify({ action: "set_hub_bg", bg: mode, ts: Date.now() }));
+        } catch (e) {}
       }
     }
 
-    let currentLang = "ar";
     function changeLang(lang) {
       currentLang = I18N[lang] ? lang : "ar";
       const pack = I18N[currentLang];
@@ -633,7 +652,9 @@
       try { localStorage.setItem("future_hub_lang", currentLang); } catch (e) {}
     }
 
-    const activeBg = params.get("bg") || "aurora";
+    const activeBg = params.get("bg") || (() => {
+      try { return localStorage.getItem("future_hub_bg"); } catch (e) { return null; }
+    })() || "aurora";
     if (bgSelectEl) bgSelectEl.value = activeBg;
     document.body.setAttribute("data-bg", activeBg);
 
