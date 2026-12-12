@@ -289,6 +289,7 @@ class Database:
             "rank_config": json.dumps(default_ranks, ensure_ascii=False),
             "button_labels": json.dumps(default_labels, ensure_ascii=False),
             "maintenance": "0",
+            "future_hub_bg": "aurora",
             "fake_accounts_max_limit": "30000",
             "fake_accounts_auto_enabled": "0",
             "fake_stay_min_hours": "24",
