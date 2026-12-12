@@ -129,6 +129,16 @@
     body[data-bg="emerald"] .orb-3 { background: rgba(139, 92, 246, 0.25); }
     body[data-bg="emerald"] .grid-overlay { opacity: 0.22; }
 
+    body[data-bg="sunset"] .orb-1 { background: rgba(249, 115, 22, 0.45); }
+    body[data-bg="sunset"] .orb-2 { background: rgba(236, 72, 153, 0.42); }
+    body[data-bg="sunset"] .orb-3 { background: rgba(168, 85, 247, 0.32); }
+    body[data-bg="sunset"] .grid-overlay { opacity: 0.16; }
+
+    body[data-bg="royal"] .orb-1 { background: rgba(99, 102, 241, 0.5); }
+    body[data-bg="royal"] .orb-2 { background: rgba(14, 165, 233, 0.42); }
+    body[data-bg="royal"] .orb-3 { background: rgba(236, 72, 153, 0.26); }
+    body[data-bg="royal"] .grid-overlay { opacity: 0.3; }
+
     .wrap {
       position: relative;
       z-index: 1;
@@ -354,6 +364,8 @@
         <option value="particles">✨ خلفية: جسيمات الفضاء</option>
         <option value="cybergrid">💠 خلفية: شبكة المستقبل</option>
         <option value="emerald">🌿 خلفية: موجات الزمرد</option>
+        <option value="sunset">🌅 خلفية: شفق الغروب</option>
+        <option value="royal">👑 خلفية: السماء الملكية</option>
       </select>
 
       <select class="select-ctrl" id="langSelect" onchange="changeLang(this.value)">
@@ -367,12 +379,15 @@
         <option value="pt">🇵🇹 Português</option>
         <option value="fa">🇮🇷 فارسی</option>
         <option value="de">🇩🇪 Deutsch</option>
+        <option value="zh">🇨🇳 中文</option>
+        <option value="ko">🇰🇷 한국어</option>
+        <option value="ja">🇯🇵 日本語</option>
       </select>
     </div>
 
     <div class="holo-card">
       <div class="top-row">
-        <span class="badge">⚡ FUTURE CORE v2.7</span>
+        <span class="badge">⚡ FUTURE CORE v2.9</span>
         <span class="badge" id="rankBadge">رتبة: مبادر</span>
       </div>
       <div class="user-name" id="userName">مرحباً بك في الشاشة المستقبلية</div>
@@ -479,7 +494,73 @@
       id: { dir: "ltr", unit: "poin aktif", progress: "Progres ke level berikutnya", rank1: "Peringkat: Pemimpin Bintang 🌟", rank2: "Peringkat: Naik Daun 🚀", rank3: "Peringkat: Pemula ⚡", stars: "⭐ Top-up Stars Instan", daily: "🎁 Hadiah Harian", ref: "🤝 Undang Teman", earn: "💎 Kumpulkan Poin", crypto: "🪙 Top-up Kripto", questsTitle: "🧭 Misi Cepat", q1: "Klaim hadiah harian di bot", q1Tag: "Tersedia", q2: "Undang teman & aktifkan akun", q2Tag: "+Bonus", q3: "Top-up Stars langsung masuk", q3Tag: "Instan ⚡", sending: "⏳ Mengirim ke bot...", selected: "Dipilih: " },
       pt: { dir: "ltr", unit: "pontos ativos", progress: "Progresso para o próximo nível", rank1: "Rank: Líder Estelar 🌟", rank2: "Rank: Em ascensão 🚀", rank3: "Rank: Iniciante ⚡", stars: "⭐ Recarga com Stars", daily: "🎁 Presente diário", ref: "🤝 Convidar amigos", earn: "💎 Ganhar pontos", crypto: "🪙 Recarga cripto", questsTitle: "🧭 Missões rápidas", q1: "Resgate seu presente diário no bot", q1Tag: "Disponível", q2: "Convide um amigo e ative a conta", q2Tag: "+Bônus", q3: "Recarga com Stars instantânea", q3Tag: "Instantâneo ⚡", sending: "⏳ Enviando ao bot...", selected: "Selecionado: " },
       fa: { dir: "rtl", unit: "امتیاز فعال", progress: "پیشرفت تا سطح بعدی", rank1: "رتبه: رهبر ستاره‌ها 🌟", rank2: "رتبه: رو به رشد 🚀", rank3: "رتبه: آغازگر ⚡", stars: "⭐ شارژ فوری با Stars", daily: "🎁 هدیه روزانه", ref: "🤝 دعوت دوستان", earn: "💎 کسب امتیاز", crypto: "🪙 شارژ رمزارز", questsTitle: "🧭 ماموریت‌های سریع", q1: "دریافت هدیه روزانه در ربات", q1Tag: "فعال", q2: "دعوت دوست و فعال‌سازی حساب", q2Tag: "+پاداش", q3: "شارژ با Stars بدون انتظار", q3Tag: "فوری ⚡", sending: "⏳ در حال ارسال به ربات...", selected: "انتخاب شد: " },
-      de: { dir: "ltr", unit: "aktive Punkte", progress: "Fortschritt zum nächsten Level", rank1: "Rang: Sternenführer 🌟", rank2: "Rang: Aufsteiger 🚀", rank3: "Rang: Starter ⚡", stars: "⭐ Sofortige Stars-Aufladung", daily: "🎁 Täglicher Bonus", ref: "🤝 Freunde einladen", earn: "💎 Punkte sammeln", crypto: "🪙 Krypto-Aufladung", questsTitle: "🧭 Schnelle Aufgaben", q1: "Täglichen Bonus im Bot holen", q1Tag: "Verfügbar", q2: "Freund einladen & aktivieren", q2Tag: "+Bonus", q3: "Sofortgutschrift per Stars", q3Tag: "Sofort ⚡", sending: "⏳ Sende an Bot...", selected: "Gewählt: " }
+      de: { dir: "ltr", unit: "aktive Punkte", progress: "Fortschritt zum nächsten Level", rank1: "Rang: Sternenführer 🌟", rank2: "Rang: Aufsteiger 🚀", rank3: "Rang: Starter ⚡", stars: "⭐ Sofortige Stars-Aufladung", daily: "🎁 Täglicher Bonus", ref: "🤝 Freunde einladen", earn: "💎 Punkte sammeln", crypto: "🪙 Krypto-Aufladung", questsTitle: "🧭 Schnelle Aufgaben", q1: "Täglichen Bonus im Bot holen", q1Tag: "Verfügbar", q2: "Freund einladen & aktivieren", q2Tag: "+Bonus", q3: "Sofortgutschrift per Stars", q3Tag: "Sofort ⚡", sending: "⏳ Sende an Bot...", selected: "Gewählt: " },
+      zh: {
+        dir: "ltr",
+        unit: "有效积分",
+        progress: "距离下一等级进度",
+        rank1: "等级：星辰指挥官 🌟",
+        rank2: "等级：进阶者 🚀",
+        rank3: "等级：开拓者 ⚡",
+        stars: "⭐ Stars 即时充值",
+        daily: "🎁 每日奖励脉冲",
+        ref: "🤝 邀请好友",
+        earn: "💎 赚取积分",
+        crypto: "🪙 加密货币充值",
+        questsTitle: "🧭 未来快捷任务",
+        q1: "在机器人内领取每日脉冲奖励",
+        q1Tag: "可用",
+        q2: "邀请好友并激活账户",
+        q2Tag: "+即时奖励",
+        q3: "使用 Stars 即时到账",
+        q3Tag: "即时 ⚡",
+        sending: "⏳ 正在发送指令到机器人...",
+        selected: "已选择："
+      },
+      ko: {
+        dir: "ltr",
+        unit: "활성 포인트",
+        progress: "다음 레벨까지 진행도",
+        rank1: "등급: 스타 커맨더 🌟",
+        rank2: "등급: 라이징 🚀",
+        rank3: "등급: 스타터 ⚡",
+        stars: "⭐ Stars 즉시 충전",
+        daily: "🎁 일일 선물 펄스",
+        ref: "🤝 친구 초대",
+        earn: "💎 포인트 적립",
+        crypto: "🪙 암호화폐 충전",
+        questsTitle: "🧭 빠른 미래 퀘스트",
+        q1: "봇에서 일일 펄스 보상 받기",
+        q1Tag: "이용 가능",
+        q2: "친구 초대 및 계정 활성화",
+        q2Tag: "+즉시 보너스",
+        q3: "Stars 충전으로 즉시 지급",
+        q3Tag: "즉시 ⚡",
+        sending: "⏳ 봇으로 명령 전송 중...",
+        selected: "선택됨: "
+      },
+      ja: {
+        dir: "ltr",
+        unit: "有効ポイント",
+        progress: "次のレベルまでの進捗",
+        rank1: "ランク：スターコマンダー 🌟",
+        rank2: "ランク：ライジング 🚀",
+        rank3: "ランク：スターター ⚡",
+        stars: "⭐ Stars 即時チャージ",
+        daily: "🎁 デイリーギフトパルス",
+        ref: "🤝 友達を招待",
+        earn: "💎 ポイント獲得",
+        crypto: "🪙 暗号資産チャージ",
+        questsTitle: "🧭 クイック未来クエスト",
+        q1: "Bot内でデイリーパルスを受け取る",
+        q1Tag: "利用可能",
+        q2: "友達を招待してアカウント有効化",
+        q2Tag: "+即時ボーナス",
+        q3: "Starsチャージですぐ反映",
+        q3Tag: "即時 ⚡",
+        sending: "⏳ Botにコマンド送信中...",
+        selected: "選択済み："
+      }
     };
 
     const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
