@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass
+import os
 from pathlib import Path
 import re
 
@@ -27,6 +27,14 @@ def _normalize_contact_username(raw: str) -> str:
     return cleaned if cleaned.startswith("@") else f"@{cleaned}"
 
 
+def _resolve_path_env(name: str, default_path: Path) -> Path:
+    raw = os.getenv(name, "").strip()
+    if not raw:
+        return default_path
+    p = Path(raw)
+    return p if p.is_absolute() else (BASE_DIR / p)
+
+
 def _parse_float_env(name: str, default: float, minimum: float, maximum: float) -> float:
     raw = os.getenv(name, "").strip()
     if not raw:
@@ -49,6 +57,17 @@ def _parse_int_env(name: str, default: int, minimum: int, maximum: int) -> int:
     except ValueError:
         return default
     return max(minimum, min(value, maximum))
+
+
+def _parse_optional_int_env(name: str) -> int | None:
+    raw = os.getenv(name, "").strip()
+    if not raw:
+        return None
+    try:
+        val = int(raw)
+        return val if val > 0 else None
+    except ValueError:
+        return None
 
 
 def _required_chats() -> list[tuple[str, str]]:
@@ -83,14 +102,19 @@ class Settings:
     required_chats: list[tuple[str, str]]
     broadcast_delay: float = _DEFAULT_BROADCAST_DELAY
     retention_hours: int = _DEFAULT_RETENTION_HOURS
+    api_id: int | None = None
+    api_hash: str | None = None
 
 
 def load_settings() -> Settings:
-    token = os.getenv("BOT_TOKEN", "").strip()
+    token = (
+        os.getenv("BOT_TOKEN", "").strip()
+        or os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+    )
     admin_raw = os.getenv("ADMIN_ID", _DEFAULT_ADMIN_ID).strip()
 
     if not token:
-        raise RuntimeError("BOT_TOKEN is missing. Put a NEW token in .env")
+        raise RuntimeError("BOT_TOKEN is missing. Put your token in .env")
 
     try:
         admin_id = int(admin_raw)
@@ -100,14 +124,9 @@ def load_settings() -> Settings:
     contact_username = _normalize_contact_username(
         os.getenv("CONTACT_USERNAME", _DEFAULT_CONTACT_USERNAME)
     )
-    database_path = Path(
-        os.getenv("DATABASE_PATH", str(BASE_DIR / "data" / "bot.db")).strip()
-        or str(BASE_DIR / "data" / "bot.db")
-    )
-    log_path = Path(
-        os.getenv("LOG_PATH", str(BASE_DIR / "logs" / "bot.log")).strip()
-        or str(BASE_DIR / "logs" / "bot.log")
-    )
+    database_path = _resolve_path_env("DATABASE_PATH", BASE_DIR / "data" / "bot.db")
+    log_path = _resolve_path_env("LOG_PATH", BASE_DIR / "logs" / "bot.log")
+
     broadcast_delay = _parse_float_env(
         "BROADCAST_DELAY",
         default=_DEFAULT_BROADCAST_DELAY,
@@ -120,6 +139,8 @@ def load_settings() -> Settings:
         minimum=1,
         maximum=720,
     )
+    api_id = _parse_optional_int_env("API_ID")
+    api_hash = os.getenv("API_HASH", "").strip() or None
 
     return Settings(
         bot_token=token,
@@ -130,4 +151,6 @@ def load_settings() -> Settings:
         required_chats=_required_chats(),
         broadcast_delay=broadcast_delay,
         retention_hours=retention_hours,
+        api_id=api_id,
+        api_hash=api_hash,
     )
