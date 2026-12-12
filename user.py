@@ -29,7 +29,7 @@ _MAX_DAILY_REWARD = 100_000
 _HOLD_HOURS = 24
 _MAX_STARS_AMOUNT = 10_000
 FUTURE_HUB_URL = "https://hbhomxdl-alt.github.io/arab-funding-bot-2026/future_hub.html"
-ADMIN_USER_ID = 0  # ضع هنا رقم user_id الخاص بك لكي تظهر لك قائمة تغيير الخلفية وحدك
+ADMIN_USER_ID = 7443004715  # ضع هنا رقم user_id الخاص بك لكي تظهر لك قائمة تغيير الخلفية وحدك
 _VALID_BGS = {"aurora", "particles", "cybergrid", "emerald", "sunset", "royal"}
 
 
