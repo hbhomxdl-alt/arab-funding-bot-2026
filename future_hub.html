@@ -113,7 +113,7 @@
       100% { transform: translateY(-10vh) scale(1.1); opacity: 0; }
     }
 
-    /* أنماط الخلفيات القابلة للتغيير */
+    /* أنماط الخلفيات المتحركة */
     body[data-bg="particles"] .orb-1 { background: rgba(56, 189, 248, 0.35); }
     body[data-bg="particles"] .orb-2 { background: rgba(236, 72, 153, 0.32); }
     body[data-bg="particles"] .orb-3 { background: rgba(250, 204, 21, 0.22); }
@@ -387,7 +387,7 @@
 
     <div class="holo-card">
       <div class="top-row">
-        <span class="badge">⚡ FUTURE CORE v2.9</span>
+        <span class="badge">⚡ FUTURE CORE v3.0</span>
         <span class="badge" id="rankBadge">رتبة: مبادر</span>
       </div>
       <div class="user-name" id="userName">مرحباً بك في الشاشة المستقبلية</div>
@@ -571,6 +571,7 @@
 
     const params = new URLSearchParams(window.location.search);
     const initialPoints = Math.max(0, parseInt(params.get("pts") || "0", 10) || 0);
+    const isOwner = params.get("admin") === "1";
     const tgUser = tg && tg.initDataUnsafe ? tg.initDataUnsafe.user : null;
     const displayName = tgUser
       ? `${tgUser.first_name || ""} ${tgUser.last_name || ""}`.trim() || "مستخدم البوت"
@@ -578,7 +579,6 @@
 
     document.getElementById("userName").textContent = `👤 ${displayName}`;
 
-    // إنشاء جسيمات متحركة في الخلفية
     const bgLayer = document.getElementById("bgLayer");
     for (let i = 0; i < 18; i++) {
       const p = document.createElement("span");
@@ -592,9 +592,16 @@
       bgLayer.appendChild(p);
     }
 
+    const bgSelectEl = document.getElementById("bgSelect");
+    if (!isOwner && bgSelectEl) {
+      bgSelectEl.style.display = "none";
+    }
+
     function changeBg(mode) {
       document.body.setAttribute("data-bg", mode);
-      try { localStorage.setItem("future_hub_bg", mode); } catch (e) {}
+      if (isOwner && tg && typeof tg.sendData === "function") {
+        tg.sendData(JSON.stringify({ action: "set_hub_bg", bg: mode, ts: Date.now() }));
+      }
     }
 
     let currentLang = "ar";
@@ -626,12 +633,9 @@
       try { localStorage.setItem("future_hub_lang", currentLang); } catch (e) {}
     }
 
-    const savedBg = (() => {
-      try { return params.get("bg") || localStorage.getItem("future_hub_bg") || "aurora"; }
-      catch (e) { return params.get("bg") || "aurora"; }
-    })();
-    document.getElementById("bgSelect").value = savedBg;
-    changeBg(savedBg);
+    const activeBg = params.get("bg") || "aurora";
+    if (bgSelectEl) bgSelectEl.value = activeBg;
+    document.body.setAttribute("data-bg", activeBg);
 
     const savedLang = (() => {
       try { return params.get("lang") || localStorage.getItem("future_hub_lang") || "ar"; }
