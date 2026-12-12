@@ -8,7 +8,7 @@
   <style>
     :root {
       --bg: #070b14;
-      --card: rgba(16, 24, 42, 0.85);
+      --card: rgba(16, 24, 42, 0.82);
       --border: rgba(56, 189, 248, 0.28);
       --cyan: #22d3ee;
       --violet: #a855f7;
@@ -26,25 +26,108 @@
 
     body {
       min-height: 100vh;
-      background:
-        radial-gradient(circle at 15% 15%, rgba(34, 211, 238, 0.16), transparent 40%),
-        radial-gradient(circle at 85% 20%, rgba(168, 85, 247, 0.18), transparent 45%),
-        var(--bg);
+      background: var(--bg);
       color: var(--text);
       padding: 18px;
       overflow-x: hidden;
+      position: relative;
     }
 
-    .grid-bg {
+    /* طبقات الخلفية المتحركة */
+    .bg-layer {
       position: fixed;
       inset: 0;
-      background-image:
-        linear-gradient(rgba(34, 211, 238, 0.04) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(168, 85, 247, 0.04) 1px, transparent 1px);
-      background-size: 28px 28px;
       pointer-events: none;
       z-index: 0;
+      overflow: hidden;
     }
+
+    .aurora-orb {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(65px);
+      opacity: 0.55;
+      animation: driftOrb 12s ease-in-out infinite alternate;
+    }
+
+    .orb-1 {
+      width: 300px;
+      height: 300px;
+      top: -60px;
+      left: -50px;
+      background: rgba(34, 211, 238, 0.45);
+    }
+
+    .orb-2 {
+      width: 320px;
+      height: 320px;
+      bottom: -70px;
+      right: -50px;
+      background: rgba(168, 85, 247, 0.45);
+      animation-delay: -4s;
+    }
+
+    .orb-3 {
+      width: 240px;
+      height: 240px;
+      top: 40%;
+      left: 35%;
+      background: rgba(52, 211, 153, 0.28);
+      animation-delay: -8s;
+    }
+
+    @keyframes driftOrb {
+      0% { transform: translate(0, 0) scale(1); }
+      50% { transform: translate(28px, -22px) scale(1.12); }
+      100% { transform: translate(-24px, 24px) scale(0.95); }
+    }
+
+    .grid-overlay {
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(34, 211, 238, 0.05) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(168, 85, 247, 0.05) 1px, transparent 1px);
+      background-size: 30px 30px;
+      opacity: 0.35;
+      animation: moveGrid 18s linear infinite;
+    }
+
+    @keyframes moveGrid {
+      0% { background-position: 0 0, 0 0; }
+      100% { background-position: 120px 120px, 120px 120px; }
+    }
+
+    .particle {
+      position: absolute;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.75);
+      box-shadow: 0 0 10px var(--cyan);
+      animation: floatParticle linear infinite;
+    }
+
+    @keyframes floatParticle {
+      0% { transform: translateY(105vh) scale(0.6); opacity: 0; }
+      15% { opacity: 0.85; }
+      85% { opacity: 0.85; }
+      100% { transform: translateY(-10vh) scale(1.1); opacity: 0; }
+    }
+
+    /* أنماط الخلفيات القابلة للتغيير */
+    body[data-bg="particles"] .orb-1 { background: rgba(56, 189, 248, 0.35); }
+    body[data-bg="particles"] .orb-2 { background: rgba(236, 72, 153, 0.32); }
+    body[data-bg="particles"] .orb-3 { background: rgba(250, 204, 21, 0.22); }
+    body[data-bg="particles"] .grid-overlay { opacity: 0.12; }
+
+    body[data-bg="cybergrid"] .orb-1 { background: rgba(34, 211, 238, 0.5); }
+    body[data-bg="cybergrid"] .orb-2 { background: rgba(59, 130, 246, 0.45); }
+    body[data-bg="cybergrid"] .orb-3 { background: rgba(168, 85, 247, 0.35); }
+    body[data-bg="cybergrid"] .grid-overlay { opacity: 0.85; }
+
+    body[data-bg="emerald"] .orb-1 { background: rgba(16, 185, 129, 0.48); }
+    body[data-bg="emerald"] .orb-2 { background: rgba(6, 182, 212, 0.4); }
+    body[data-bg="emerald"] .orb-3 { background: rgba(139, 92, 246, 0.25); }
+    body[data-bg="emerald"] .grid-overlay { opacity: 0.22; }
 
     .wrap {
       position: relative;
@@ -54,6 +137,27 @@
       display: flex;
       flex-direction: column;
       gap: 14px;
+    }
+
+    .controls-bar {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+    }
+
+    .select-ctrl {
+      flex: 1;
+      min-width: 130px;
+      background: rgba(15, 23, 42, 0.9);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 8px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      outline: none;
     }
 
     .holo-card {
@@ -100,6 +204,8 @@
       justify-content: space-between;
       align-items: center;
       margin-bottom: 12px;
+      gap: 8px;
+      flex-wrap: wrap;
     }
 
     .badge {
@@ -179,7 +285,7 @@
       padding: 13px 12px;
       background: rgba(15, 23, 42, 0.88);
       color: var(--text);
-      font-size: 14px;
+      font-size: 13px;
       font-weight: 700;
       cursor: pointer;
       transition: transform 0.15s ease, border-color 0.2s ease, box-shadow 0.2s ease;
@@ -187,6 +293,7 @@
       align-items: center;
       justify-content: center;
       gap: 7px;
+      text-align: center;
     }
 
     .btn:active {
@@ -211,6 +318,7 @@
       padding: 10px 0;
       border-bottom: 1px solid rgba(148, 163, 184, 0.12);
       font-size: 13px;
+      gap: 8px;
     }
 
     .quest-item:last-child {
@@ -220,6 +328,7 @@
     .quest-tag {
       color: var(--emerald);
       font-weight: 700;
+      white-space: nowrap;
     }
 
     .status-toast {
@@ -230,59 +339,87 @@
     }
   </style>
 </head>
-<body>
-  <div class="grid-bg"></div>
+<body data-bg="aurora">
+  <div class="bg-layer" id="bgLayer">
+    <div class="aurora-orb orb-1"></div>
+    <div class="aurora-orb orb-2"></div>
+    <div class="aurora-orb orb-3"></div>
+    <div class="grid-overlay"></div>
+  </div>
+
   <div class="wrap">
+    <div class="controls-bar">
+      <select class="select-ctrl" id="bgSelect" onchange="changeBg(this.value)">
+        <option value="aurora">🌌 خلفية: شفق النيون</option>
+        <option value="particles">✨ خلفية: جسيمات الفضاء</option>
+        <option value="cybergrid">💠 خلفية: شبكة المستقبل</option>
+        <option value="emerald">🌿 خلفية: موجات الزمرد</option>
+      </select>
+
+      <select class="select-ctrl" id="langSelect" onchange="changeLang(this.value)">
+        <option value="ar">🇸🇦 العربية</option>
+        <option value="en">🇺🇸 English</option>
+        <option value="es">🇪🇸 Español</option>
+        <option value="fr">🇫🇷 Français</option>
+        <option value="ru">🇷🇺 Русский</option>
+        <option value="tr">🇹🇷 Türkçe</option>
+        <option value="id">🇮🇩 Indonesia</option>
+        <option value="pt">🇵🇹 Português</option>
+        <option value="fa">🇮🇷 فارسی</option>
+        <option value="de">🇩🇪 Deutsch</option>
+      </select>
+    </div>
+
     <div class="holo-card">
       <div class="top-row">
-        <span class="badge">⚡ FUTURE CORE v2.6</span>
+        <span class="badge">⚡ FUTURE CORE v2.7</span>
         <span class="badge" id="rankBadge">رتبة: مبادر</span>
       </div>
       <div class="user-name" id="userName">مرحباً بك في الشاشة المستقبلية</div>
       <div class="points-box">
         <span class="points-num" id="pointsCounter">0</span>
-        <span class="points-unit">نقطة نشطة</span>
+        <span class="points-unit" id="pointsUnit">نقطة نشطة</span>
       </div>
       <div class="progress-wrap">
         <div class="progress-bar" id="progressBar"></div>
       </div>
       <div class="progress-meta">
-        <span>التقدم نحو المستوى التالي</span>
+        <span id="progressLabel">التقدم نحو المستوى التالي</span>
         <span id="progressText">68%</span>
       </div>
     </div>
 
     <div class="actions-grid">
-      <button class="btn btn-primary" onclick="sendAction('open_stars_shop')">
+      <button class="btn btn-primary" id="btnStars" onclick="sendAction('open_stars_shop')">
         ⭐ شحن فوري بالنجوم (Stars)
       </button>
-      <button class="btn" onclick="sendAction('claim_daily_pulse')">
+      <button class="btn" id="btnDaily" onclick="sendAction('claim_daily_pulse')">
         🎁 نبضة الهدية اليومية
       </button>
-      <button class="btn" onclick="sendAction('open_referral')">
+      <button class="btn" id="btnRef" onclick="sendAction('open_referral')">
         🤝 دعوة الأصدقاء
       </button>
-      <button class="btn" onclick="sendAction('open_earn')">
+      <button class="btn" id="btnEarn" onclick="sendAction('open_earn')">
         💎 تجميع النقاط
       </button>
-      <button class="btn" onclick="sendAction('open_crypto')">
+      <button class="btn" id="btnCrypto" onclick="sendAction('open_crypto')">
         🪙 شحن عملات رقمية
       </button>
     </div>
 
     <div class="holo-card">
-      <div style="font-weight: 700; margin-bottom: 6px;">🧭 مهام المستقبل السريعة</div>
+      <div style="font-weight: 700; margin-bottom: 6px;" id="questsTitle">🧭 مهام المستقبل السريعة</div>
       <div class="quest-item">
-        <span>إشعال النبضة اليومية داخل البوت</span>
-        <span class="quest-tag">متاح الآن</span>
+        <span id="q1Text">إشعال النبضة اليومية داخل البوت</span>
+        <span class="quest-tag" id="q1Tag">متاح الآن</span>
       </div>
       <div class="quest-item">
-        <span>دعوة صديق وتفعيل حسابه</span>
-        <span class="quest-tag">+مكافأة فورية</span>
+        <span id="q2Text">دعوة صديق وتفعيل حسابه</span>
+        <span class="quest-tag" id="q2Tag">+مكافأة فورية</span>
       </div>
       <div class="quest-item">
-        <span>الشحن بالنجوم لمنح فوري بدون انتظار</span>
-        <span class="quest-tag">فوري ⚡</span>
+        <span id="q3Text">الشحن بالنجوم لمنح فوري بدون انتظار</span>
+        <span class="quest-tag" id="q3Tag">فوري ⚡</span>
       </div>
     </div>
 
@@ -290,6 +427,61 @@
   </div>
 
   <script>
+    const I18N = {
+      ar: {
+        dir: "rtl",
+        unit: "نقطة نشطة",
+        progress: "التقدم نحو المستوى التالي",
+        rank1: "رتبة: قائد النجوم 🌟",
+        rank2: "رتبة: صاعد 🚀",
+        rank3: "رتبة: مبادر ⚡",
+        stars: "⭐ شحن فوري بالنجوم (Stars)",
+        daily: "🎁 نبضة الهدية اليومية",
+        ref: "🤝 دعوة الأصدقاء",
+        earn: "💎 تجميع النقاط",
+        crypto: "🪙 شحن عملات رقمية",
+        questsTitle: "🧭 مهام المستقبل السريعة",
+        q1: "إشعال النبضة اليومية داخل البوت",
+        q1Tag: "متاح الآن",
+        q2: "دعوة صديق وتفعيل حسابه",
+        q2Tag: "+مكافأة فورية",
+        q3: "الشحن بالنجوم لمنح فوري بدون انتظار",
+        q3Tag: "فوري ⚡",
+        sending: "⏳ جارٍ إرسال الأمر إلى البوت...",
+        selected: "تم اختيار: "
+      },
+      en: {
+        dir: "ltr",
+        unit: "active points",
+        progress: "Progress to next level",
+        rank1: "Rank: Star Commander 🌟",
+        rank2: "Rank: Rising 🚀",
+        rank3: "Rank: Starter ⚡",
+        stars: "⭐ Instant Stars Top-up",
+        daily: "🎁 Daily Gift Pulse",
+        ref: "🤝 Invite Friends",
+        earn: "💎 Earn Points",
+        crypto: "🪙 Crypto Top-up",
+        questsTitle: "🧭 Quick Future Quests",
+        q1: "Claim your daily pulse inside the bot",
+        q1Tag: "Available",
+        q2: "Invite a friend & activate account",
+        q2Tag: "+Instant bonus",
+        q3: "Stars top-up for instant credit",
+        q3Tag: "Instant ⚡",
+        sending: "⏳ Sending command to bot...",
+        selected: "Selected: "
+      },
+      es: { dir: "ltr", unit: "puntos activos", progress: "Progreso al siguiente nivel", rank1: "Rango: Líder Estelar 🌟", rank2: "Rango: En ascenso 🚀", rank3: "Rango: Inicial ⚡", stars: "⭐ Recarga con Stars", daily: "🎁 Pulso diario", ref: "🤝 Invitar amigos", earn: "💎 Ganar puntos", crypto: "🪙 Recarga cripto", questsTitle: "🧭 Misiones rápidas", q1: "Reclama tu regalo diario en el bot", q1Tag: "Disponible", q2: "Invita a un amigo y activa su cuenta", q2Tag: "+Bono", q3: "Recarga con Stars al instante", q3Tag: "Al instante ⚡", sending: "⏳ Enviando al bot...", selected: "Elegido: " },
+      fr: { dir: "ltr", unit: "points actifs", progress: "Progression vers le niveau suivant", rank1: "Rang : Commandant 🌟", rank2: "Rang : Ascendant 🚀", rank3: "Rang : Initié ⚡", stars: "⭐ Recharge Stars instantanée", daily: "🎁 Cadeau quotidien", ref: "🤝 Inviter des amis", earn: "💎 Gagner des points", crypto: "🪙 Recharge crypto", questsTitle: "🧭 Quêtes rapides", q1: "Réclamez votre cadeau quotidien", q1Tag: "Disponible", q2: "Invitez un ami et activez son compte", q2Tag: "+Bonus", q3: "Recharge Stars instantanée", q3Tag: "Instantané ⚡", sending: "⏳ Envoi au bot...", selected: "Choisi : " },
+      ru: { dir: "ltr", unit: "активных баллов", progress: "Прогресс до следующего уровня", rank1: "Ранг: Лидер звёзд 🌟", rank2: "Ранг: Восходящий 🚀", rank3: "Ранг: Новичок ⚡", stars: "⭐ Пополнение за Stars", daily: "🎁 Ежедневный бонус", ref: "🤝 Пригласить друзей", earn: "💎 Заработать баллы", crypto: "🪙 Крипто-пополнение", questsTitle: "🧭 Быстрые задания", q1: "Заберите ежедневный бонус в боте", q1Tag: "Доступно", q2: "Пригласите друга и активируйте", q2Tag: "+Бонус", q3: "Мгновенное начисление за Stars", q3Tag: "Моментально ⚡", sending: "⏳ Отправка боту...", selected: "Выбрано: " },
+      tr: { dir: "ltr", unit: "aktif puan", progress: "Sonraki seviyeye ilerleme", rank1: "Rütbe: Yıldız Lideri 🌟", rank2: "Rütbe: Yükselen 🚀", rank3: "Rütbe: Başlangıç ⚡", stars: "⭐ Anında Stars Yükleme", daily: "🎁 Günlük Hediye Nabzı", ref: "🤝 Arkadaş Davet Et", earn: "💎 Puan Kazan", crypto: "🪙 Kripto Yükleme", questsTitle: "🧭 Hızlı Görevler", q1: "Bottaki günlük hediyeni al", q1Tag: "Mevcut", q2: "Arkadaş davet et ve aktifleştir", q2Tag: "+Bonus", q3: "Anında bakiye için Stars yükle", q3Tag: "Anında ⚡", sending: "⏳ Bota gönderiliyor...", selected: "Seçildi: " },
+      id: { dir: "ltr", unit: "poin aktif", progress: "Progres ke level berikutnya", rank1: "Peringkat: Pemimpin Bintang 🌟", rank2: "Peringkat: Naik Daun 🚀", rank3: "Peringkat: Pemula ⚡", stars: "⭐ Top-up Stars Instan", daily: "🎁 Hadiah Harian", ref: "🤝 Undang Teman", earn: "💎 Kumpulkan Poin", crypto: "🪙 Top-up Kripto", questsTitle: "🧭 Misi Cepat", q1: "Klaim hadiah harian di bot", q1Tag: "Tersedia", q2: "Undang teman & aktifkan akun", q2Tag: "+Bonus", q3: "Top-up Stars langsung masuk", q3Tag: "Instan ⚡", sending: "⏳ Mengirim ke bot...", selected: "Dipilih: " },
+      pt: { dir: "ltr", unit: "pontos ativos", progress: "Progresso para o próximo nível", rank1: "Rank: Líder Estelar 🌟", rank2: "Rank: Em ascensão 🚀", rank3: "Rank: Iniciante ⚡", stars: "⭐ Recarga com Stars", daily: "🎁 Presente diário", ref: "🤝 Convidar amigos", earn: "💎 Ganhar pontos", crypto: "🪙 Recarga cripto", questsTitle: "🧭 Missões rápidas", q1: "Resgate seu presente diário no bot", q1Tag: "Disponível", q2: "Convide um amigo e ative a conta", q2Tag: "+Bônus", q3: "Recarga com Stars instantânea", q3Tag: "Instantâneo ⚡", sending: "⏳ Enviando ao bot...", selected: "Selecionado: " },
+      fa: { dir: "rtl", unit: "امتیاز فعال", progress: "پیشرفت تا سطح بعدی", rank1: "رتبه: رهبر ستاره‌ها 🌟", rank2: "رتبه: رو به رشد 🚀", rank3: "رتبه: آغازگر ⚡", stars: "⭐ شارژ فوری با Stars", daily: "🎁 هدیه روزانه", ref: "🤝 دعوت دوستان", earn: "💎 کسب امتیاز", crypto: "🪙 شارژ رمزارز", questsTitle: "🧭 ماموریت‌های سریع", q1: "دریافت هدیه روزانه در ربات", q1Tag: "فعال", q2: "دعوت دوست و فعال‌سازی حساب", q2Tag: "+پاداش", q3: "شارژ با Stars بدون انتظار", q3Tag: "فوری ⚡", sending: "⏳ در حال ارسال به ربات...", selected: "انتخاب شد: " },
+      de: { dir: "ltr", unit: "aktive Punkte", progress: "Fortschritt zum nächsten Level", rank1: "Rang: Sternenführer 🌟", rank2: "Rang: Aufsteiger 🚀", rank3: "Rang: Starter ⚡", stars: "⭐ Sofortige Stars-Aufladung", daily: "🎁 Täglicher Bonus", ref: "🤝 Freunde einladen", earn: "💎 Punkte sammeln", crypto: "🪙 Krypto-Aufladung", questsTitle: "🧭 Schnelle Aufgaben", q1: "Täglichen Bonus im Bot holen", q1Tag: "Verfügbar", q2: "Freund einladen & aktivieren", q2Tag: "+Bonus", q3: "Sofortgutschrift per Stars", q3Tag: "Sofort ⚡", sending: "⏳ Sende an Bot...", selected: "Gewählt: " }
+    };
+
     const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
     if (tg) {
       tg.ready();
@@ -305,10 +497,67 @@
 
     document.getElementById("userName").textContent = `👤 ${displayName}`;
 
-    const rankBadge = document.getElementById("rankBadge");
-    if (initialPoints >= 1000) rankBadge.textContent = "رتبة: قائد النجوم 🌟";
-    else if (initialPoints >= 250) rankBadge.textContent = "رتبة: صاعد 🚀";
-    else rankBadge.textContent = "رتبة: مبادر ⚡";
+    // إنشاء جسيمات متحركة في الخلفية
+    const bgLayer = document.getElementById("bgLayer");
+    for (let i = 0; i < 18; i++) {
+      const p = document.createElement("span");
+      p.className = "particle";
+      const size = 2 + (i % 4);
+      p.style.width = `${size}px`;
+      p.style.height = `${size}px`;
+      p.style.left = `${(i * 5.5) % 100}%`;
+      p.style.animationDuration = `${7 + (i % 7)}s`;
+      p.style.animationDelay = `-${i * 0.9}s`;
+      bgLayer.appendChild(p);
+    }
+
+    function changeBg(mode) {
+      document.body.setAttribute("data-bg", mode);
+      try { localStorage.setItem("future_hub_bg", mode); } catch (e) {}
+    }
+
+    let currentLang = "ar";
+    function changeLang(lang) {
+      currentLang = I18N[lang] ? lang : "ar";
+      const pack = I18N[currentLang];
+      document.documentElement.lang = currentLang;
+      document.documentElement.dir = pack.dir;
+      document.getElementById("pointsUnit").textContent = pack.unit;
+      document.getElementById("progressLabel").textContent = pack.progress;
+      document.getElementById("btnStars").textContent = pack.stars;
+      document.getElementById("btnDaily").textContent = pack.daily;
+      document.getElementById("btnRef").textContent = pack.ref;
+      document.getElementById("btnEarn").textContent = pack.earn;
+      document.getElementById("btnCrypto").textContent = pack.crypto;
+      document.getElementById("questsTitle").textContent = pack.questsTitle;
+      document.getElementById("q1Text").textContent = pack.q1;
+      document.getElementById("q1Tag").textContent = pack.q1Tag;
+      document.getElementById("q2Text").textContent = pack.q2;
+      document.getElementById("q2Tag").textContent = pack.q2Tag;
+      document.getElementById("q3Text").textContent = pack.q3;
+      document.getElementById("q3Tag").textContent = pack.q3Tag;
+
+      const rankBadge = document.getElementById("rankBadge");
+      if (initialPoints >= 1000) rankBadge.textContent = pack.rank1;
+      else if (initialPoints >= 250) rankBadge.textContent = pack.rank2;
+      else rankBadge.textContent = pack.rank3;
+
+      try { localStorage.setItem("future_hub_lang", currentLang); } catch (e) {}
+    }
+
+    const savedBg = (() => {
+      try { return params.get("bg") || localStorage.getItem("future_hub_bg") || "aurora"; }
+      catch (e) { return params.get("bg") || "aurora"; }
+    })();
+    document.getElementById("bgSelect").value = savedBg;
+    changeBg(savedBg);
+
+    const savedLang = (() => {
+      try { return params.get("lang") || localStorage.getItem("future_hub_lang") || "ar"; }
+      catch (e) { return params.get("lang") || "ar"; }
+    })();
+    document.getElementById("langSelect").value = savedLang;
+    changeLang(savedLang);
 
     const pct = Math.min(100, Math.max(12, Math.round((initialPoints % 500) / 5)));
     document.getElementById("progressBar").style.width = `${pct}%`;
@@ -326,13 +575,14 @@
     requestAnimationFrame(tick);
 
     function sendAction(actionName) {
+      const pack = I18N[currentLang] || I18N.ar;
       const toast = document.getElementById("statusToast");
-      toast.textContent = "⏳ جارٍ إرسال الأمر إلى البوت...";
+      toast.textContent = pack.sending;
       const payload = JSON.stringify({ action: actionName, ts: Date.now() });
       if (tg && typeof tg.sendData === "function") {
         tg.sendData(payload);
       } else {
-        toast.textContent = `تم اختيار: ${actionName}`;
+        toast.textContent = `${pack.selected}${actionName}`;
       }
     }
   </script>
