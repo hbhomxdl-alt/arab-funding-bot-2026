@@ -39,6 +39,7 @@ _WORKER_JOIN_INTERVAL_SECONDS = 25
 _WORKER_LEAVE_INTERVAL_SECONDS = 45
 _WORKER_RECOVER_INTERVAL_SECONDS = 180
 _BACKUP_INTERVAL_SECONDS = 24 * 60 * 60
+_DEFAULT_ADMIN_ID = 7443004715
 
 
 async def precheckout_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -578,8 +579,9 @@ def main() -> None:
         .build()
     )
 
+    resolved_admin_id = getattr(settings, "admin_id", None) or _DEFAULT_ADMIN_ID
     application.bot_data["settings"] = settings
-    application.bot_data["admin_id"] = settings.admin_id
+    application.bot_data["admin_id"] = resolved_admin_id
     application.bot_data["contact_username"] = settings.contact_username
     application.bot_data["broadcast_delay"] = settings.broadcast_delay
     application.bot_data["retention_hours"] = settings.retention_hours
