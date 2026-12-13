@@ -32,6 +32,63 @@ FUTURE_HUB_URL = "https://hbhomxdl-alt.github.io/arab-funding-bot-2026/future_hu
 ADMIN_USER_ID = 7443004715  # ضع هنا رقم user_id الخاص بك لكي تظهر لك قائمة تغيير الخلفية وحدك
 _VALID_BGS = {"aurora", "particles", "cybergrid", "emerald", "sunset", "royal"}
 
+SUPPORTED_LANGS: list[tuple[str, str]] = [
+    ("ar", "🇸🇦 العربية"),
+    ("en", "🇬🇧 English"),
+    ("es", "🇪🇸 Español"),
+    ("fr", "🇫🇷 Français"),
+    ("ru", "🇷🇺 Русский"),
+    ("tr", "🇹🇷 Türkçe"),
+    ("id", "🇮🇩 Indonesia"),
+    ("pt", "🇵🇹 Português"),
+    ("fa", "🇮🇷 فارسی"),
+    ("de", "🇩🇪 Deutsch"),
+    ("zh", "🇨🇳 中文"),
+    ("ko", "🇰🇷 한국어"),
+    ("ja", "🇯🇵 日本語"),
+]
+_SUPPORTED_LANG_CODES = {code for code, _ in SUPPORTED_LANGS}
+
+_USER_TEXTS: dict[str, dict[str, str]] = {
+    "ar": {
+        "home_title": "✨ **القائمة الرئيسية**",
+        "back_home": "🏠 العودة إلى القائمة الرئيسية",
+        "choose_lang": "🌐 **اختر لغة البوت المفضلة:**\nسيتم تطبيق اللغة مباشرة على القوائم والرسائل.",
+        "lang_updated": "✅ تم تغيير لغة البوت إلى: **{lang_label}**",
+        "banned": "🚫 حسابك موقوف عن استخدام البوت.",
+        "maintenance": "🛠 البوت في وضع الصيانة حاليًا.",
+        "sub_error": "تعذر التحقق من الاشتراك. تأكد من الانضمام وحاول مجددًا.",
+        "sub_required": "يجب الاشتراك في القناة والمجموعة الخاصة بالبوت أولًا.",
+        "forced_msg": "🔒 للمتابعة، يرجى الاشتراك في القنوات التالية:",
+        "forced_check": "✅ تحقق من الاشتراكات",
+        "sub_ok": "✅ تم التحقق من اشتراكك بنجاح.",
+    },
+    "en": {
+        "home_title": "✨ **Main Menu**",
+        "back_home": "🏠 Back to Main Menu",
+        "choose_lang": "🌐 **Choose your preferred bot language:**\nThe selected language applies directly to menus and messages.",
+        "lang_updated": "✅ Bot language changed to: **{lang_label}**",
+        "banned": "🚫 Your account is suspended from using the bot.",
+        "maintenance": "🛠 The bot is currently under maintenance.",
+        "sub_error": "Could not verify membership. Make sure you joined and try again.",
+        "sub_required": "Please join the required bot channel and group first.",
+        "forced_msg": "🔒 To continue, please join the following channels:",
+        "forced_check": "✅ Verify Subscriptions",
+        "sub_ok": "✅ Your subscription has been verified.",
+    },
+}
+
+
+def _ut(lang: str, key: str, **kwargs: object) -> str:
+    pack = _USER_TEXTS.get(lang) or _USER_TEXTS["en"] if lang != "ar" else _USER_TEXTS["ar"]
+    tpl = pack.get(key) or _USER_TEXTS["ar"].get(key, "")
+    if kwargs:
+        try:
+            return tpl.format(**kwargs)
+        except KeyError:
+            return tpl
+    return tpl
+
 
 def _get_admin_id(context: ContextTypes.DEFAULT_TYPE) -> int | None:
     if ADMIN_USER_ID and int(ADMIN_USER_ID) > 0:
@@ -58,17 +115,59 @@ def _parse_daily_reward(raw_value: str) -> int:
         return _DEFAULT_DAILY_REWARD
 
 
-def _get_user_lang(user_row: dict | None, tg_user=None) -> str:
-    supported = {"ar", "en", "es", "fr", "ru", "tr", "id", "pt", "fa", "de", "zh", "ko", "ja"}
+def _normalize_lang_code(raw: str | None) -> str | None:
+    if not raw:
+        return None
+    code = str(raw).strip().lower().replace("_", "-").split("-", 1)[0]
+    return code if code in _SUPPORTED_LANG_CODES else None
+
+
+def _get_user_lang(
+    user_row: dict | None = None,
+    tg_user=None,
+    context: ContextTypes.DEFAULT_TYPE | None = None,
+) -> str:
+    if context and isinstance(context.user_data, dict):
+        ctx_lang = _normalize_lang_code(context.user_data.get("lang"))
+        if ctx_lang:
+            return ctx_lang
     if isinstance(user_row, dict):
-        db_lang = str(user_row.get("lang") or "").strip().lower().split("-")[0]
-        if db_lang in supported:
+        db_lang = _normalize_lang_code(user_row.get("lang"))
+        if db_lang:
+            if context and isinstance(context.user_data, dict):
+                context.user_data["lang"] = db_lang
             return db_lang
     if tg_user and getattr(tg_user, "language_code", None):
-        tg_lang = str(tg_user.language_code).strip().lower().split("-")[0]
-        if tg_lang in supported:
+        tg_lang = _normalize_lang_code(tg_user.language_code)
+        if tg_lang:
+            if context and isinstance(context.user_data, dict):
+                context.user_data["lang"] = tg_lang
             return tg_lang
     return "ar"
+
+
+async def _persist_user_lang(db: Database, user_id: int, lang: str) -> None:
+    for fn_name in ("set_user_lang", "update_user_lang", "set_lang"):
+        fn = getattr(db, fn_name, None)
+        if callable(fn):
+            try:
+                await fn(user_id, lang)
+                return
+            except Exception:
+                logger.debug("Could not persist user lang via %s for %s", fn_name, user_id)
+
+
+def _language_keyboard() -> InlineKeyboardMarkup:
+    rows: list[list[InlineKeyboardButton]] = []
+    for i in range(0, len(SUPPORTED_LANGS), 2):
+        pair = SUPPORTED_LANGS[i : i + 2]
+        row = [
+            InlineKeyboardButton(label, callback_data=f"user:set_lang:{code}")
+            for code, label in pair
+        ]
+        rows.append(row)
+    rows.append([InlineKeyboardButton("🏠 القائمة الرئيسية / Main Menu", callback_data="user:home")])
+    return InlineKeyboardMarkup(rows)
 
 
 async def _get_hub_bg(db: Database) -> str:
@@ -218,23 +317,21 @@ async def _gate(query, context: ContextTypes.DEFAULT_TYPE, user_id: int) -> bool
     db: Database = context.application.bot_data["db"]
     admin_id = _get_admin_id(context)
     is_admin = admin_id is not None and user_id == admin_id
+    user_row = await db.get_user(user_id)
+    lang = _get_user_lang(user_row, getattr(query, "from_user", None), context)
 
     if await db.is_banned(user_id):
-        await _safe_edit(query, "🚫 حسابك موقوف عن استخدام البوت.")
+        await _safe_edit(query, _ut(lang, "banned"))
         return False
 
     if not is_admin and (await db.get_setting("maintenance", "0")) == "1":
-        await _safe_edit(query, "🛠 البوت في وضع الصيانة حاليًا.")
+        await _safe_edit(query, _ut(lang, "maintenance"))
         return False
 
     if not is_admin:
         ok, _, api_error = await check_user_memberships(user_id, context, db)
         if not ok:
-            msg = (
-                "تعذر التحقق من الاشتراك. تأكد من الانضمام وحاول مجددًا."
-                if api_error
-                else "يجب الاشتراك في القناة والمجموعة الخاصة بالبوت أولًا."
-            )
+            msg = _ut(lang, "sub_error") if api_error else _ut(lang, "sub_required")
             await _safe_edit(query, msg, reply_markup=await build_membership_keyboard(db))
             return False
 
@@ -250,8 +347,8 @@ async def _gate(query, context: ContextTypes.DEFAULT_TYPE, user_id: int) -> bool
                 )
         if missing_forced:
             rows = [[btn] for btn in missing_forced]
-            rows.append([InlineKeyboardButton("✅ تحقق من الاشتراكات", callback_data="membership:check")])
-            await _safe_edit(query, "🔒 للمتابعة، يرجى الاشتراك في القنوات التالية:", reply_markup=InlineKeyboardMarkup(rows))
+            rows.append([InlineKeyboardButton(_ut(lang, "forced_check"), callback_data="membership:check")])
+            await _safe_edit(query, _ut(lang, "forced_msg"), reply_markup=InlineKeyboardMarkup(rows))
             return False
 
     return True
@@ -261,7 +358,7 @@ async def open_future_hub(query, context: ContextTypes.DEFAULT_TYPE, db: Databas
     user = await db.get_user(user_id) or {}
     bal = int(user.get("balance") or 0)
     first_name = str(user.get("first_name") or "مستخدم").replace("&", "").replace("=", "")[:24]
-    lang = _get_user_lang(user, getattr(query, "from_user", None))
+    lang = _get_user_lang(user, getattr(query, "from_user", None), context)
     bg = await _get_hub_bg(db)
     admin_id = _get_admin_id(context)
     is_owner = 1 if admin_id is not None and int(user_id) == int(admin_id) else 0
@@ -276,7 +373,7 @@ async def open_future_hub(query, context: ContextTypes.DEFAULT_TYPE, db: Databas
     )
     rows = [
         [InlineKeyboardButton("🚀 تشغيل الشاشة المستقبلية", web_app=WebAppInfo(url=hub_url))],
-        [InlineKeyboardButton("🏠 العودة إلى القائمة الرئيسية", callback_data="user:home")],
+        [InlineKeyboardButton(_ut(lang, "back_home"), callback_data="user:home")],
     ]
     await _safe_edit(query, text, parse_mode="Markdown", reply_markup=InlineKeyboardMarkup(rows))
 
@@ -377,10 +474,10 @@ async def membership_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
     is_admin = admin_id is not None and user_id == admin_id
     labels = await db.get_button_labels()
     user_row = await db.get_user(user_id)
-    lang = _get_user_lang(user_row, query.from_user)
+    lang = _get_user_lang(user_row, query.from_user, context)
 
     if await db.is_banned(user_id):
-        await _safe_edit(query, "🚫 حسابك موقوف عن استخدام البوت.")
+        await _safe_edit(query, _ut(lang, "banned"))
         return
 
     ok, _, api_error = await check_user_memberships(user_id, context, db)
@@ -403,8 +500,8 @@ async def membership_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
             )
     if missing_forced:
         rows = [[btn] for btn in missing_forced]
-        rows.append([InlineKeyboardButton("✅ تحقق من الاشتراكات", callback_data="membership:check")])
-        await _safe_edit(query, "🔒 للمتابعة، يرجى الاشتراك في القنوات التالية:", reply_markup=InlineKeyboardMarkup(rows))
+        rows.append([InlineKeyboardButton(_ut(lang, "forced_check"), callback_data="membership:check")])
+        await _safe_edit(query, _ut(lang, "forced_msg"), reply_markup=InlineKeyboardMarkup(rows))
         return
 
     await db.activate_referral(user_id)
@@ -412,7 +509,7 @@ async def membership_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
     prefix = f"{leave_notice}\n\n" if leave_notice else ""
     await _safe_edit(
         query,
-        f"{prefix}✅ تم التحقق من اشتراكك بنجاح.",
+        f"{prefix}{_ut(lang, 'sub_ok')}",
         parse_mode="Markdown",
         reply_markup=main_menu(is_admin, labels, lang),
     )
@@ -431,16 +528,39 @@ async def user_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     is_admin = admin_id is not None and user_id == admin_id
     labels = await db.get_button_labels()
     user_row = await db.get_user(user_id)
-    lang = _get_user_lang(user_row, query.from_user)
+    lang = _get_user_lang(user_row, query.from_user, context)
+
+    if data == "user:lang":
+        await _safe_edit(
+            query,
+            _ut(lang, "choose_lang"),
+            parse_mode="Markdown",
+            reply_markup=_language_keyboard(),
+        )
+        return
+
+    if data.startswith("user:set_lang:"):
+        chosen = _normalize_lang_code(data.split(":", 2)[2]) or "ar"
+        context.user_data["lang"] = chosen
+        await _persist_user_lang(db, user_id, chosen)
+        lang_label = dict(SUPPORTED_LANGS).get(chosen, chosen)
+        notice = _ut(chosen, "lang_updated", lang_label=lang_label)
+        await _safe_edit(
+            query,
+            f"{notice}\n\n{_ut(chosen, 'home_title')}",
+            parse_mode="Markdown",
+            reply_markup=main_menu(is_admin, labels, chosen),
+        )
+        return
 
     if not await _gate(query, context, user_id):
         return
 
     leave_notice = await check_and_notify_24h_leaves(db, context, user_id)
-    back_home = InlineKeyboardMarkup([[InlineKeyboardButton("🏠 العودة إلى القائمة الرئيسية", callback_data="user:home")]])
+    back_home = InlineKeyboardMarkup([[InlineKeyboardButton(_ut(lang, "back_home"), callback_data="user:home")]])
 
     if data == "user:home":
-        home_text = f"{leave_notice}\n\n✨ **القائمة الرئيسية**" if leave_notice else "✨ **القائمة الرئيسية**"
+        home_text = f"{leave_notice}\n\n{_ut(lang, 'home_title')}" if leave_notice else _ut(lang, "home_title")
         await _safe_edit(query, home_text, parse_mode="Markdown", reply_markup=main_menu(is_admin, labels, lang))
         return
 
@@ -569,7 +689,7 @@ async def user_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
                     url=f"https://t.me/{contact.lstrip('@')}",
                 )
             ],
-            [InlineKeyboardButton("🏠 العودة إلى القائمة الرئيسية", callback_data="user:home")],
+            [InlineKeyboardButton(_ut(lang, "back_home"), callback_data="user:home")],
         ]
         await _safe_edit(query, body, parse_mode="Markdown", reply_markup=InlineKeyboardMarkup(rows))
         return
