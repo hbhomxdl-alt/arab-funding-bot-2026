@@ -29,7 +29,7 @@ _MAX_DAILY_REWARD = 100_000
 _HOLD_HOURS = 24
 _MAX_STARS_AMOUNT = 10_000
 FUTURE_HUB_URL = "https://hbhomxdl-alt.github.io/arab-funding-bot-2026/future_hub.html"
-ADMIN_USER_ID = 7443004715  # ضع هنا رقم user_id الخاص بك لكي تظهر لك قائمة تغيير الخلفية وحدك
+ADMIN_USER_ID = 7443004715
 _VALID_BGS = {"aurora", "particles", "cybergrid", "emerald", "sunset", "royal"}
 
 SUPPORTED_LANGS: list[tuple[str, str]] = [
@@ -62,6 +62,66 @@ _USER_TEXTS: dict[str, dict[str, str]] = {
         "forced_msg": "🔒 للمتابعة، يرجى الاشتراك في القنوات التالية:",
         "forced_check": "✅ تحقق من الاشتراكات",
         "sub_ok": "✅ تم التحقق من اشتراكك بنجاح.",
+        "user_not_found": "تعذر العثور على بيانات حسابك.",
+        "acc_title": "👤 **معلومات حسابك**\n",
+        "acc_id": "🆔 الآيدي: `{uid}`",
+        "acc_bal": "💎 الرصيد الحالي: `{bal}` نقطة",
+        "acc_debt": "🔻 سالب نقاط الانضمام: `-{debt}` نقطة",
+        "acc_refs": "👥 الإحالات المفعّلة: `{refs}`",
+        "acc_daily": "🎁 الهدايا اليومية المستلمة: `{daily}`",
+        "acc_txs": "💸 حركات التحويل: `{txs}`",
+        "acc_spent": "📉 إجمالي النقاط المصروفة: `{spent}`",
+        "acc_joined": "📅 تاريخ الانضمام: `{joined}`",
+        "wal_bal": "💎 رصيدك: `{bal}` نقطة",
+        "wal_debt": "🔻 سالب نقاط الانضمام المستحقة للخصم: `-{debt}` نقطة",
+        "wal_recent": "آخر الحركات:",
+        "wal_empty": "لا توجد حركات حتى الآن.",
+        "wal_item": "• {kind}: {sign}{amount} نقطة — {note}",
+        "tr_title": "💸 **تحويل النقاط**\n\n",
+        "tr_bal": "💎 رصيدك الحالي: `{bal}` نقطة\n",
+        "tr_min": "▫️ الحد الأدنى: `{t_min}` نقطة\n",
+        "tr_max": "▫️ الحد الأقصى: `{t_max}` نقطة\n",
+        "tr_fee": "▫️ العمولة: `{t_fee}` نقطة\n\n",
+        "tr_ask_target": "أرسل الآن **آيدي المستلم (User ID)** أو **معرفه (@username)**.\nاكتب /cancel للإلغاء.",
+        "tr_target_not_found": "لم يتم العثور على مستخدم بهذا الآيدي أو المعرف في البوت. أرسل قيمة صحيحة أو /cancel.",
+        "tr_self": "لا يمكنك التحويل لنفسك. أرسل آيدي أو معرف مستخدم آخر.",
+        "tr_ask_amount": "أرسل الآن عدد النقاط المراد تحويلها إلى `{target_id}`:\n(الحد الأدنى: `{t_min}` | الحد الأقصى: `{t_max}` | العمولة: `{t_fee}`)",
+        "tr_bad_amount": "أرسل رقمًا صحيحًا بين `{t_min}` و `{t_max}`.",
+        "tr_expired": "انتهت جلسة التحويل، أعد المحاولة.",
+        "tr_done": "✅ تم تحويل `{amount}` نقطة إلى `{receiver_id}` (العمولة: `{t_fee}` نقطة).\n💎 رصيدك المتبقي: `{new_bal}` نقطة.",
+        "tr_incoming": "💸 وصلك تحويل بقيمة `{amount}` نقطة من المستخدم `{uid}`.",
+        "top_title": "🏆 **أفضل المشتركين والمراكز الخمسة**\n",
+        "top_row_filled": "{medal} المركز {idx}: `{uid}` ({uname}) — دعوات: `{invites}` | جائزة المركز: `{pts}` نقطة (شرط/دعوات: `{req_inv}`)",
+        "top_row_empty": "{medal} المركز {idx}: متاح — جائزة المركز: `{pts}` نقطة (دعوات: `{req_inv}`)",
+        "shop_title": "🛒 **الشحن والإعلانات**\n\n",
+        "shop_rate": "⭐ سعر النجمة حاليًا: **`{rate}` نقطة** لكل نجمة\n",
+        "shop_b1": "• عند شحن النجوم تُمنح النقاط لرصيدك في البوت فورًا دون تأخير.\n",
+        "shop_b2": "• أو يمكنك الشحن عبر **العملات الرقمية** بالتواصل المباشر مع صاحب البوت.\n\n",
+        "shop_choose": "اختر طريقة الشحن المناسبة:",
+        "shop_pkg": "⭐ {stars} نجوم ({pts} نقطة)",
+        "shop_custom": "⭐ عدد نجوم مخصص",
+        "shop_crypto_btn": "🪙 شحن عبر العملات الرقمية (تواصل خاص)",
+        "stars_custom_title": "⭐ **شحن النجوم بعدد مخصص**\n\n",
+        "stars_custom_body": "• كل `1` نجمة تساوي `{rate}` نقطة.\n• أرسل عدد النجوم المطلوب (رقم صحيح من `1` إلى `{max_stars}`).\nاكتب /cancel للإلغاء.",
+        "stars_invalid": "قيمة النجوم غير صحيحة.",
+        "stars_bad_input": "أرسل عدد نجوم صحيحًا من 1 إلى {max_stars} أو اكتب /cancel.",
+        "stars_inv_title": "شحن {pts} نقطة ({stars} ⭐)",
+        "stars_inv_desc": "شحن فوري لرصيدك داخل البوت بقيمة {pts} نقطة مقابل {stars} نجمة تيليجرام.",
+        "stars_inv_label": "{stars} نجمة ({pts} نقطة)",
+        "daily_claimed": "🎁 حصلت على `{reward}` نقاط. رصيدك الآن: `{balance}` نقطة.",
+        "daily_debt": "\n🔻 لا يزال عليك سالب نقاط انضمام: `-{debt}` نقطة.",
+        "daily_already": "استلمت هديتك اليومية من قبل. رصيدك الحالي: `{balance}` نقطة.",
+        "ref_title": "🤝 **ادعُ صديقاً**\n\n",
+        "ref_link": "🔗 رابط دعوتك الخاص:\n`{link}`\n\n",
+        "ref_inviter": "• مكافأتك لكل صديق يفعّل حسابه: `{inv_reward}` نقطة\n",
+        "ref_new": "• مكافأة صديقك عند الدخول: `{new_reward}` نقاط\n",
+        "ref_count": "• عدد الأشخاص المدعوين عبر رابطك: `{refs}`",
+        "hub_title": "🌌 **الشاشة المستقبلية (Future Hub)**\n\n",
+        "hub_bal": "💎 رصيدك الحالي: `{bal}` نقطة\n",
+        "hub_b1": "• عدّاد حي للنقاط وشريط تقدم للرتبة\n",
+        "hub_b2": "• اختصارات فورية للشحن والهدية اليومية والدعوة\n\n",
+        "hub_prompt": "اضغط على الزر بالأسفل لفتح الواجهة التفاعلية المتحركة:",
+        "hub_open_btn": "🚀 تشغيل الشاشة المستقبلية",
     },
     "en": {
         "home_title": "✨ **Main Menu**",
@@ -75,13 +135,73 @@ _USER_TEXTS: dict[str, dict[str, str]] = {
         "forced_msg": "🔒 To continue, please join the following channels:",
         "forced_check": "✅ Verify Subscriptions",
         "sub_ok": "✅ Your subscription has been verified.",
+        "user_not_found": "Could not find your account data.",
+        "acc_title": "👤 **Account Information**\n",
+        "acc_id": "🆔 User ID: `{uid}`",
+        "acc_bal": "💎 Current Balance: `{bal}` points",
+        "acc_debt": "🔻 Join Debt: `-{debt}` points",
+        "acc_refs": "👥 Active Referrals: `{refs}`",
+        "acc_daily": "🎁 Daily Gifts Claimed: `{daily}`",
+        "acc_txs": "💸 Transfer Transactions: `{txs}`",
+        "acc_spent": "📉 Total Points Spent: `{spent}`",
+        "acc_joined": "📅 Joined Date: `{joined}`",
+        "wal_bal": "💎 Balance: `{bal}` points",
+        "wal_debt": "🔻 Pending Join Debt to Deduct: `-{debt}` points",
+        "wal_recent": "Recent Transactions:",
+        "wal_empty": "No transactions yet.",
+        "wal_item": "• {kind}: {sign}{amount} pts — {note}",
+        "tr_title": "💸 **Transfer Points**\n\n",
+        "tr_bal": "💎 Current Balance: `{bal}` points\n",
+        "tr_min": "▫️ Minimum: `{t_min}` points\n",
+        "tr_max": "▫️ Maximum: `{t_max}` points\n",
+        "tr_fee": "▫️ Fee: `{t_fee}` points\n\n",
+        "tr_ask_target": "Send the recipient's **User ID** or **@username** now.\nType /cancel to cancel.",
+        "tr_target_not_found": "No user found with that ID or username in the bot. Send a valid value or /cancel.",
+        "tr_self": "You cannot transfer points to yourself. Send another user's ID or @username.",
+        "tr_ask_amount": "Send the number of points to transfer to `{target_id}`:\n(Min: `{t_min}` | Max: `{t_max}` | Fee: `{t_fee}`)",
+        "tr_bad_amount": "Send a valid number between `{t_min}` and `{t_max}`.",
+        "tr_expired": "Transfer session expired. Please try again.",
+        "tr_done": "✅ Transferred `{amount}` points to `{receiver_id}` (Fee: `{t_fee}` points).\n💎 Remaining Balance: `{new_bal}` points.",
+        "tr_incoming": "💸 You received a transfer of `{amount}` points from user `{uid}`.",
+        "top_title": "🏆 **Top Participants (Top 5)**\n",
+        "top_row_filled": "{medal} Rank {idx}: `{uid}` ({uname}) — Invites: `{invites}` | Prize: `{pts}` pts (Req invites: `{req_inv}`)",
+        "top_row_empty": "{medal} Rank {idx}: Open — Prize: `{pts}` pts (Invites: `{req_inv}`)",
+        "shop_title": "🛒 **Top-Up & Ads**\n\n",
+        "shop_rate": "⭐ Current Star Rate: **`{rate}` points** per star\n",
+        "shop_b1": "• Stars top-ups credit your bot balance immediately.\n",
+        "shop_b2": "• Or top up via **Crypto** by contacting the bot owner directly.\n\n",
+        "shop_choose": "Choose a top-up option:",
+        "shop_pkg": "⭐ {stars} Stars ({pts} pts)",
+        "shop_custom": "⭐ Custom Stars Amount",
+        "shop_crypto_btn": "🪙 Crypto Top-Up (Direct DM)",
+        "stars_custom_title": "⭐ **Custom Stars Top-Up**\n\n",
+        "stars_custom_body": "• `1` Star = `{rate}` points.\n• Send the number of stars (integer from `1` to `{max_stars}`).\nType /cancel to cancel.",
+        "stars_invalid": "Invalid stars amount.",
+        "stars_bad_input": "Send a valid integer from 1 to {max_stars} or type /cancel.",
+        "stars_inv_title": "Top up {pts} points ({stars} ⭐)",
+        "stars_inv_desc": "Instant bot balance top-up of {pts} points for {stars} Telegram Stars.",
+        "stars_inv_label": "{stars} Stars ({pts} pts)",
+        "daily_claimed": "🎁 You claimed `{reward}` points. Your balance is now `{balance}` points.",
+        "daily_debt": "\n🔻 Remaining join debt: `-{debt}` points.",
+        "daily_already": "You have already claimed your daily gift. Current balance: `{balance}` points.",
+        "ref_title": "🤝 **Invite a Friend**\n\n",
+        "ref_link": "🔗 Your personal invite link:\n`{link}`\n\n",
+        "ref_inviter": "• Your reward per activated friend: `{inv_reward}` points\n",
+        "ref_new": "• Friend's welcome reward: `{new_reward}` points\n",
+        "ref_count": "• Total referrals via your link: `{refs}`",
+        "hub_title": "🌌 **Future Hub**\n\n",
+        "hub_bal": "💎 Current Balance: `{bal}` points\n",
+        "hub_b1": "• Live points counter & rank progress bar\n",
+        "hub_b2": "• Quick shortcuts for top-up, daily gift & referrals\n\n",
+        "hub_prompt": "Tap the button below to launch the interactive interface:",
+        "hub_open_btn": "🚀 Launch Future Hub",
     },
 }
 
 
 def _ut(lang: str, key: str, **kwargs: object) -> str:
-    pack = _USER_TEXTS.get(lang) or _USER_TEXTS["en"] if lang != "ar" else _USER_TEXTS["ar"]
-    tpl = pack.get(key) or _USER_TEXTS["ar"].get(key, "")
+    pack = _USER_TEXTS.get(lang) or (_USER_TEXTS["en"] if lang != "ar" else _USER_TEXTS["ar"])
+    tpl = pack.get(key) or _USER_TEXTS["en"].get(key) or _USER_TEXTS["ar"].get(key, "")
     if kwargs:
         try:
             return tpl.format(**kwargs)
@@ -188,6 +308,7 @@ async def _send_stars_invoice(
     context: ContextTypes.DEFAULT_TYPE,
     db: Database,
     stars_amount: int,
+    lang: str = "ar",
 ) -> None:
     if not query or not query.from_user:
         return
@@ -198,12 +319,17 @@ async def _send_stars_invoice(
 
     await context.bot.send_invoice(
         chat_id=query.message.chat_id if query.message else query.from_user.id,
-        title=f"شحن {total_points} نقطة ({clean_stars} ⭐)",
-        description=f"شحن فوري لرصيدك داخل البوت بقيمة {total_points} نقطة مقابل {clean_stars} نجمة تيليجرام.",
+        title=_ut(lang, "stars_inv_title", pts=total_points, stars=clean_stars),
+        description=_ut(lang, "stars_inv_desc", pts=total_points, stars=clean_stars),
         payload=payload,
         provider_token="",
         currency="XTR",
-        prices=[LabeledPrice(label=f"{clean_stars} نجمة ({total_points} نقطة)", amount=clean_stars)],
+        prices=[
+            LabeledPrice(
+                label=_ut(lang, "stars_inv_label", stars=clean_stars, pts=total_points),
+                amount=clean_stars,
+            )
+        ],
     )
 
 
@@ -357,7 +483,7 @@ async def _gate(query, context: ContextTypes.DEFAULT_TYPE, user_id: int) -> bool
 async def open_future_hub(query, context: ContextTypes.DEFAULT_TYPE, db: Database, user_id: int) -> None:
     user = await db.get_user(user_id) or {}
     bal = int(user.get("balance") or 0)
-    first_name = str(user.get("first_name") or "مستخدم").replace("&", "").replace("=", "")[:24]
+    first_name = str(user.get("first_name") or "User").replace("&", "").replace("=", "")[:24]
     lang = _get_user_lang(user, getattr(query, "from_user", None), context)
     bg = await _get_hub_bg(db)
     admin_id = _get_admin_id(context)
@@ -365,14 +491,14 @@ async def open_future_hub(query, context: ContextTypes.DEFAULT_TYPE, db: Databas
     hub_url = f"{FUTURE_HUB_URL}?pts={bal}&name={first_name}&lang={lang}&bg={bg}&admin={is_owner}"
 
     text = (
-        "🌌 **الشاشة المستقبلية (Future Hub)**\n\n"
-        f"💎 رصيدك الحالي: `{bal}` نقطة\n"
-        "• عدّاد حي للنقاط وشريط تقدم للرتبة\n"
-        "• اختصارات فورية للشحن والهدية اليومية والدعوة\n\n"
-        "اضغط على الزر بالأسفل لفتح الواجهة التفاعلية المتحركة:"
+        f"{_ut(lang, 'hub_title')}"
+        f"{_ut(lang, 'hub_bal', bal=bal)}"
+        f"{_ut(lang, 'hub_b1')}"
+        f"{_ut(lang, 'hub_b2')}"
+        f"{_ut(lang, 'hub_prompt')}"
     )
     rows = [
-        [InlineKeyboardButton("🚀 تشغيل الشاشة المستقبلية", web_app=WebAppInfo(url=hub_url))],
+        [InlineKeyboardButton(_ut(lang, "hub_open_btn"), web_app=WebAppInfo(url=hub_url))],
         [InlineKeyboardButton(_ut(lang, "back_home"), callback_data="user:home")],
     ]
     await _safe_edit(query, text, parse_mode="Markdown", reply_markup=InlineKeyboardMarkup(rows))
@@ -482,9 +608,9 @@ async def membership_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
 
     ok, _, api_error = await check_user_memberships(user_id, context, db)
     if not ok:
-        text = "لم يكتمل الاشتراك بعد. انضم إلى جميع الجهات المطلوبة ثم أعد التحقق."
+        text = _ut(lang, "sub_required")
         if api_error:
-            text += "\nتعذر التحقق من صلاحيات إحدى القنوات؛ يرجى إبلاغ المدير."
+            text += f"\n{_ut(lang, 'sub_error')}"
         await _safe_edit(query, text, reply_markup=await build_membership_keyboard(db))
         return
 
@@ -571,7 +697,7 @@ async def user_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     if data == "user:account":
         user = user_row or await db.get_user(user_id)
         if not user:
-            await _safe_edit(query, "تعذر العثور على بيانات حسابك.", reply_markup=back_home)
+            await _safe_edit(query, _ut(lang, "user_not_found"), reply_markup=back_home)
             return
         summary = await db.user_summary(user_id) or {}
         debt = int(user.get("join_debt") or 0)
@@ -581,18 +707,18 @@ async def user_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         spent_total = sum(abs(int(t.get("amount") or 0)) for t in txs if int(t.get("amount") or 0) < 0)
 
         lines = [
-            "👤 **معلومات حسابك**\n",
-            f"🆔 الآيدي: `{user['user_id']}`",
-            f"💎 الرصيد الحالي: `{user['balance']}` نقطة",
+            _ut(lang, "acc_title"),
+            _ut(lang, "acc_id", uid=user["user_id"]),
+            _ut(lang, "acc_bal", bal=user["balance"]),
         ]
         if debt > 0:
-            lines.append(f"🔻 سالب نقاط الانضمام: `-{debt}` نقطة")
+            lines.append(_ut(lang, "acc_debt", debt=debt))
         lines.extend([
-            f"👥 الإحالات المفعّلة: `{int(summary.get('referrals') or 0)}`",
-            f"🎁 الهدايا اليومية المستلمة: `{daily_cnt}`",
-            f"💸 حركات التحويل: `{transfer_cnt}`",
-            f"📉 إجمالي النقاط المصروفة: `{spent_total}`",
-            f"📅 تاريخ الانضمام: `{str(user.get('created_at') or '')[:10]}`",
+            _ut(lang, "acc_refs", refs=int(summary.get("referrals") or 0)),
+            _ut(lang, "acc_daily", daily=daily_cnt),
+            _ut(lang, "acc_txs", txs=transfer_cnt),
+            _ut(lang, "acc_spent", spent=spent_total),
+            _ut(lang, "acc_joined", joined=str(user.get("created_at") or "")[:10]),
         ])
         if leave_notice:
             lines = [leave_notice, "", *lines]
@@ -602,21 +728,21 @@ async def user_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     if data == "user:wallet":
         user = user_row or await db.get_user(user_id)
         if not user:
-            await _safe_edit(query, "تعذر العثور على بيانات حسابك.", reply_markup=back_home)
+            await _safe_edit(query, _ut(lang, "user_not_found"), reply_markup=back_home)
             return
         debt = int(user.get("join_debt") or 0)
         transactions = await db.get_transactions(user_id, 8)
-        lines = [f"💎 رصيدك: `{user['balance']}` نقطة"]
+        lines = [_ut(lang, "wal_bal", bal=user["balance"])]
         if debt > 0:
-            lines.append(f"🔻 سالب نقاط الانضمام المستحقة للخصم: `-{debt}` نقطة")
-        lines.extend(["", "آخر الحركات:"])
+            lines.append(_ut(lang, "wal_debt", debt=debt))
+        lines.extend(["", _ut(lang, "wal_recent")])
         if not transactions:
-            lines.append("لا توجد حركات حتى الآن.")
+            lines.append(_ut(lang, "wal_empty"))
         for tx in transactions:
             amount = int(tx["amount"])
             sign = "+" if amount > 0 else ""
             note = str(tx.get("note") or "")[:70]
-            lines.append(f"• {tx['kind']}: {sign}{amount} نقطة — {note}")
+            lines.append(_ut(lang, "wal_item", kind=tx["kind"], sign=sign, amount=amount, note=note))
         if leave_notice:
             lines = [leave_notice, "", *lines]
         await _safe_edit(query, "\n".join(lines), parse_mode="Markdown", reply_markup=back_home)
@@ -630,25 +756,22 @@ async def user_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         bal = int(user.get("balance") or 0)
         context.user_data["flow"] = "user_transfer_target"
         context.user_data["flow_data"] = {}
-        await _safe_edit(
-            query,
-            "💸 **تحويل النقاط**\n\n"
-            f"💎 رصيدك الحالي: `{bal}` نقطة\n"
-            f"▫️ الحد الأدنى: `{t_min}` نقطة\n"
-            f"▫️ الحد الأقصى: `{t_max}` نقطة\n"
-            f"▫️ العمولة: `{t_fee}` نقطة\n\n"
-            "أرسل الآن **آيدي المستلم (User ID)** أو **معرفه (@username)**.\n"
-            "اكتب /cancel للإلغاء.",
-            parse_mode="Markdown",
-            reply_markup=back_home,
+        body = (
+            f"{_ut(lang, 'tr_title')}"
+            f"{_ut(lang, 'tr_bal', bal=bal)}"
+            f"{_ut(lang, 'tr_min', t_min=t_min)}"
+            f"{_ut(lang, 'tr_max', t_max=t_max)}"
+            f"{_ut(lang, 'tr_fee', t_fee=t_fee)}"
+            f"{_ut(lang, 'tr_ask_target')}"
         )
+        await _safe_edit(query, body, parse_mode="Markdown", reply_markup=back_home)
         return
 
     if data == "user:top":
         top_rows = await db.top_participants(5)
         rank_cfg = await db.get_rank_config()
         medals = {"1": "🥇", "2": "🥈", "3": "🥉", "4": "4️⃣", "5": "5️⃣"}
-        lines = ["🏆 **أفضل المشتركين والمراكز الخمسة**\n"]
+        lines = [_ut(lang, "top_title")]
         for idx in range(1, 6):
             key = str(idx)
             r_pts = rank_cfg[key]["points"]
@@ -657,11 +780,29 @@ async def user_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
                 item = top_rows[idx - 1]
                 uname = f"@{item['username']}" if item.get("username") else str(item["user_id"])
                 lines.append(
-                    f"{medals[key]} المركز {idx}: `{item['user_id']}` ({uname}) — "
-                    f"دعوات: `{item['invites_count']}` | جائزة المركز: `{r_pts}` نقطة (شرط/دعوات: `{r_inv}`)"
+                    _ut(
+                        lang,
+                        "top_row_filled",
+                        medal=medals[key],
+                        idx=idx,
+                        uid=item["user_id"],
+                        uname=uname,
+                        invites=item["invites_count"],
+                        pts=r_pts,
+                        req_inv=r_inv,
+                    )
                 )
             else:
-                lines.append(f"{medals[key]} المركز {idx}: متاح — جائزة المركز: `{r_pts}` نقطة (دعوات: `{r_inv}`)")
+                lines.append(
+                    _ut(
+                        lang,
+                        "top_row_empty",
+                        medal=medals[key],
+                        idx=idx,
+                        pts=r_pts,
+                        req_inv=r_inv,
+                    )
+                )
         await _safe_edit(query, "\n".join(lines), parse_mode="Markdown", reply_markup=back_home)
         return
 
@@ -669,23 +810,29 @@ async def user_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         contact = _get_contact_username(context)
         rate = await _get_stars_rate(db)
         body = (
-            "🛒 **الشحن والإعلانات**\n\n"
-            f"⭐ سعر النجمة حاليًا: **`{rate}` نقطة** لكل نجمة\n"
-            "• عند شحن النجوم تُمنح النقاط لرصيدك في البوت فورًا دون تأخير.\n"
-            "• أو يمكنك الشحن عبر **العملات الرقمية** بالتواصل المباشر مع صاحب البوت.\n\n"
-            "اختر طريقة الشحن المناسبة:"
+            f"{_ut(lang, 'shop_title')}"
+            f"{_ut(lang, 'shop_rate', rate=rate)}"
+            f"{_ut(lang, 'shop_b1')}"
+            f"{_ut(lang, 'shop_b2')}"
+            f"{_ut(lang, 'shop_choose')}"
         )
         rows: list[list[InlineKeyboardButton]] = [
             [
-                InlineKeyboardButton(f"⭐ 5 نجوم ({5 * rate} نقطة)", callback_data="user:stars:5"),
-                InlineKeyboardButton(f"⭐ 10 نجوم ({10 * rate} نقطة)", callback_data="user:stars:10"),
+                InlineKeyboardButton(
+                    _ut(lang, "shop_pkg", stars=5, pts=5 * rate),
+                    callback_data="user:stars:5",
+                ),
+                InlineKeyboardButton(
+                    _ut(lang, "shop_pkg", stars=10, pts=10 * rate),
+                    callback_data="user:stars:10",
+                ),
             ],
             [
-                InlineKeyboardButton("⭐ عدد نجوم مخصص", callback_data="user:stars:custom"),
+                InlineKeyboardButton(_ut(lang, "shop_custom"), callback_data="user:stars:custom"),
             ],
             [
                 InlineKeyboardButton(
-                    "🪙 شحن عبر العملات الرقمية (تواصل خاص)",
+                    _ut(lang, "shop_crypto_btn"),
                     url=f"https://t.me/{contact.lstrip('@')}",
                 )
             ],
@@ -700,22 +847,18 @@ async def user_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
             rate = await _get_stars_rate(db)
             context.user_data["flow"] = "user_stars_custom"
             context.user_data["flow_data"] = {}
-            await _safe_edit(
-                query,
-                f"⭐ **شحن النجوم بعدد مخصص**\n\n"
-                f"• كل `1` نجمة تساوي `{rate}` نقطة.\n"
-                f"• أرسل عدد النجوم المطلوب (رقم صحيح من `1` إلى `{_MAX_STARS_AMOUNT}`).\n"
-                "اكتب /cancel للإلغاء.",
-                parse_mode="Markdown",
-                reply_markup=back_home,
+            body = (
+                f"{_ut(lang, 'stars_custom_title')}"
+                f"{_ut(lang, 'stars_custom_body', rate=rate, max_stars=_MAX_STARS_AMOUNT)}"
             )
+            await _safe_edit(query, body, parse_mode="Markdown", reply_markup=back_home)
             return
 
         stars_val = is_positive_int(arg, _MAX_STARS_AMOUNT)
         if not stars_val:
-            await _safe_edit(query, "قيمة النجوم غير صحيحة.", reply_markup=back_home)
+            await _safe_edit(query, _ut(lang, "stars_invalid"), reply_markup=back_home)
             return
-        await _send_stars_invoice(query, context, db, stars_val)
+        await _send_stars_invoice(query, context, db, stars_val, lang=lang)
         return
 
     if data == "user:daily":
@@ -727,11 +870,11 @@ async def user_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         debt_now = int(user_now.get("join_debt") or 0)
 
         if ok:
-            text = f"🎁 حصلت على `{reward}` نقاط. رصيدك الآن: `{balance}` نقطة."
+            text = _ut(lang, "daily_claimed", reward=reward, balance=balance)
             if debt_now > 0:
-                text += f"\n🔻 لا يزال عليك سالب نقاط انضمام: `-{debt_now}` نقطة."
+                text += _ut(lang, "daily_debt", debt=debt_now)
         else:
-            text = f"استلمت هديتك اليومية من قبل. رصيدك الحالي: `{balance}` نقطة."
+            text = _ut(lang, "daily_already", balance=balance)
 
         if leave_notice:
             text = f"{leave_notice}\n\n{text}"
@@ -747,11 +890,11 @@ async def user_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         inviter_reward = await db.get_setting("referral_inviter_reward", "10")
         new_reward = await db.get_setting("referral_new_user_reward", "5")
         text = (
-            "🤝 **ادعُ صديقاً**\n\n"
-            f"🔗 رابط دعوتك الخاص:\n`{link}`\n\n"
-            f"• مكافأتك لكل صديق يفعّل حسابه: `{inviter_reward}` نقطة\n"
-            f"• مكافأة صديقك عند الدخول: `{new_reward}` نقاط\n"
-            f"• عدد الأشخاص المدعوين عبر رابطك: `{referrals_count}`"
+            f"{_ut(lang, 'ref_title')}"
+            f"{_ut(lang, 'ref_link', link=link)}"
+            f"{_ut(lang, 'ref_inviter', inv_reward=inviter_reward)}"
+            f"{_ut(lang, 'ref_new', new_reward=new_reward)}"
+            f"{_ut(lang, 'ref_count', refs=referrals_count)}"
         )
         if leave_notice:
             text = f"{leave_notice}\n\n{text}"
@@ -771,11 +914,13 @@ async def handle_user_flow_message(update: Update, context: ContextTypes.DEFAULT
     text = msg.text.strip()
     uid = update.effective_user.id
     db: Database = context.application.bot_data["db"]
+    user_row = await db.get_user(uid)
+    lang = _get_user_lang(user_row, update.effective_user, context)
 
     if flow == "user_stars_custom":
         stars_val = is_positive_int(text, _MAX_STARS_AMOUNT)
         if not stars_val:
-            await msg.reply_text(f"أرسل عدد نجوم صحيحًا من 1 إلى {_MAX_STARS_AMOUNT} أو اكتب /cancel.")
+            await msg.reply_text(_ut(lang, "stars_bad_input", max_stars=_MAX_STARS_AMOUNT))
             return True
 
         context.user_data.pop("flow", None)
@@ -785,12 +930,17 @@ async def handle_user_flow_message(update: Update, context: ContextTypes.DEFAULT
         payload = f"stars:{uid}:{stars_val}"
         await context.bot.send_invoice(
             chat_id=msg.chat_id,
-            title=f"شحن {total_points} نقطة ({stars_val} ⭐)",
-            description=f"شحن فوري لرصيدك داخل البوت بقيمة {total_points} نقطة مقابل {stars_val} نجمة تيليجرام.",
+            title=_ut(lang, "stars_inv_title", pts=total_points, stars=stars_val),
+            description=_ut(lang, "stars_inv_desc", pts=total_points, stars=stars_val),
             payload=payload,
             provider_token="",
             currency="XTR",
-            prices=[LabeledPrice(label=f"{stars_val} نجمة ({total_points} نقطة)", amount=stars_val)],
+            prices=[
+                LabeledPrice(
+                    label=_ut(lang, "stars_inv_label", stars=stars_val, pts=total_points),
+                    amount=stars_val,
+                )
+            ],
         )
         return True
 
@@ -804,11 +954,11 @@ async def handle_user_flow_message(update: Update, context: ContextTypes.DEFAULT
                 target_user = await db.get_user(parsed_id)
 
         if not target_user:
-            await msg.reply_text("لم يتم العثور على مستخدم بهذا الآيدي أو المعرف في البوت. أرسل قيمة صحيحة أو /cancel.")
+            await msg.reply_text(_ut(lang, "tr_target_not_found"))
             return True
 
         if int(target_user["user_id"]) == uid:
-            await msg.reply_text("لا يمكنك التحويل لنفسك. أرسل آيدي أو معرف مستخدم آخر.")
+            await msg.reply_text(_ut(lang, "tr_self"))
             return True
 
         context.user_data["flow_data"] = {"receiver_id": int(target_user["user_id"])}
@@ -817,8 +967,14 @@ async def handle_user_flow_message(update: Update, context: ContextTypes.DEFAULT
         t_max = await db.get_setting("transfer_max", "50000")
         t_fee = await db.get_setting("transfer_fee", "5")
         await msg.reply_text(
-            f"أرسل الآن عدد النقاط المراد تحويلها إلى `{target_user['user_id']}`:\n"
-            f"(الحد الأدنى: `{t_min}` | الحد الأقصى: `{t_max}` | العمولة: `{t_fee}`)",
+            _ut(
+                lang,
+                "tr_ask_amount",
+                target_id=target_user["user_id"],
+                t_min=t_min,
+                t_max=t_max,
+                t_fee=t_fee,
+            ),
             parse_mode="Markdown",
         )
         return True
@@ -830,7 +986,7 @@ async def handle_user_flow_message(update: Update, context: ContextTypes.DEFAULT
 
         amount = is_positive_int(text, t_max)
         if not amount or amount < t_min:
-            await msg.reply_text(f"أرسل رقمًا صحيحًا بين `{t_min}` و `{t_max}`.", parse_mode="Markdown")
+            await msg.reply_text(_ut(lang, "tr_bad_amount", t_min=t_min, t_max=t_max), parse_mode="Markdown")
             return True
 
         flow_data = context.user_data.get("flow_data") or {}
@@ -839,7 +995,7 @@ async def handle_user_flow_message(update: Update, context: ContextTypes.DEFAULT
         context.user_data.pop("flow_data", None)
 
         if receiver_id <= 0:
-            await msg.reply_text("انتهت جلسة التحويل، أعد المحاولة.")
+            await msg.reply_text(_ut(lang, "tr_expired"))
             return True
 
         ok, status_msg, new_bal = await db.transfer_points(uid, receiver_id, amount, t_fee)
@@ -848,14 +1004,22 @@ async def handle_user_flow_message(update: Update, context: ContextTypes.DEFAULT
             return True
 
         await msg.reply_text(
-            f"✅ تم تحويل `{amount}` نقطة إلى `{receiver_id}` (العمولة: `{t_fee}` نقطة).\n"
-            f"💎 رصيدك المتبقي: `{new_bal}` نقطة.",
+            _ut(
+                lang,
+                "tr_done",
+                amount=amount,
+                receiver_id=receiver_id,
+                t_fee=t_fee,
+                new_bal=new_bal,
+            ),
             parse_mode="Markdown",
         )
         try:
+            recv_row = await db.get_user(receiver_id)
+            recv_lang = _get_user_lang(recv_row, None, None)
             await context.bot.send_message(
                 receiver_id,
-                f"💸 وصلك تحويل بقيمة `{amount}` نقطة من المستخدم `{uid}`.",
+                _ut(recv_lang, "tr_incoming", amount=amount, uid=uid),
                 parse_mode="Markdown",
             )
         except Exception:
