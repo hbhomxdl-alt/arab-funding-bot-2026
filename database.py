@@ -12,6 +12,22 @@ import uuid
 
 import aiosqlite
 
+_VALID_USER_LANGS = {
+    "ar",
+    "en",
+    "es",
+    "fr",
+    "ru",
+    "tr",
+    "id",
+    "pt",
+    "fa",
+    "de",
+    "zh",
+    "ko",
+    "ja",
+}
+
 
 def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -72,6 +88,7 @@ class Database:
                 user_id INTEGER PRIMARY KEY,
                 username TEXT,
                 first_name TEXT NOT NULL DEFAULT '',
+                lang TEXT,
                 balance INTEGER NOT NULL DEFAULT 0 CHECK(balance >= 0),
                 join_debt INTEGER NOT NULL DEFAULT 0 CHECK(join_debt >= 0),
                 referred_by INTEGER,
@@ -246,6 +263,7 @@ class Database:
             CREATE INDEX IF NOT EXISTS idx_worker_assign_status ON campaign_worker_assignments(status, scheduled_for, leave_at);
             """
         )
+        await self._ensure_column("users", "lang", "lang TEXT")
         await self._ensure_column("users", "join_debt", "join_debt INTEGER NOT NULL DEFAULT 0 CHECK(join_debt >= 0)")
         await self._ensure_column("campaigns", "campaign_mode", "campaign_mode TEXT NOT NULL DEFAULT 'slow'")
         await self._ensure_column("campaign_claims", "clawed_back_at", "clawed_back_at TEXT")
@@ -298,6 +316,28 @@ class Database:
         for key, value in defaults.items():
             await db.execute("INSERT OR IGNORE INTO settings(key, value) VALUES(?, ?)", (key, value))
         await db.commit()
+
+    # ================= حفظ وقراءة لغة المستخدم =================
+
+    async def set_user_lang(self, user_id: int, lang: str) -> bool:
+        code = str(lang or "").strip().lower().replace("_", "-").split("-", 1)[0]
+        if code not in _VALID_USER_LANGS:
+            return False
+        async with self.lock:
+            cur = await self._db().execute(
+                "UPDATE users SET lang=? WHERE user_id=?",
+                (code, int(user_id)),
+            )
+            await self._db().commit()
+            return bool(cur.rowcount and cur.rowcount > 0)
+
+    async def get_user_lang(self, user_id: int) -> str | None:
+        cur = await self._db().execute("SELECT lang FROM users WHERE user_id=?", (int(user_id),))
+        row = await cur.fetchone()
+        if not row or not row[0]:
+            return None
+        code = str(row[0]).strip().lower().replace("_", "-").split("-", 1)[0]
+        return code if code in _VALID_USER_LANGS else None
 
     # ================= شحن النجوم الفوري =================
 
