@@ -1,6 +1,10 @@
 from __future__ import annotations
 
+import logging
+
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+
+logger = logging.getLogger(__name__)
 
 VALID_BUTTON_STYLES = ("default", "primary", "success", "danger")
 
@@ -325,6 +329,19 @@ def _btn_text(key: str, lang: str, custom_labels: dict[str, str] | None) -> str:
     return text
 
 
+def _build_button(text: str, callback_data: str, style: str) -> InlineKeyboardButton:
+    if style != "default":
+        try:
+            return InlineKeyboardButton(
+                text=text,
+                callback_data=callback_data,
+                api_kwargs={"style": style},
+            )
+        except TypeError:
+            logger.debug("InlineKeyboardButton rejected api_kwargs style=%s; falling back", style)
+    return InlineKeyboardButton(text=text, callback_data=callback_data)
+
+
 def _styled_inline_btn(
     key: str,
     callback_data: str,
@@ -335,13 +352,7 @@ def _styled_inline_btn(
     text = _btn_text(key, lang, custom_labels)
     raw_style = custom_styles.get(key) if isinstance(custom_styles, dict) else None
     style = _normalize_style(raw_style or DEFAULT_BUTTON_STYLES.get(key, "default"))
-    if style != "default":
-        return InlineKeyboardButton(
-            text=text,
-            callback_data=callback_data,
-            api_kwargs={"style": style},
-        )
-    return InlineKeyboardButton(text=text, callback_data=callback_data)
+    return _build_button(text=text, callback_data=callback_data, style=style)
 
 
 def main_menu(
