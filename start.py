@@ -259,6 +259,72 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "stopped": "Optionale Broadcast-Nachrichten wurden deaktiviert. Senden Sie /start zum erneuten Aktivieren.",
         "cancelled": "Aktueller Vorgang abgebrochen.",
     },
+    "zh": {
+        "default_name": "朋友",
+        "banned": "🚫 您的账号已被禁止使用本机器人，如有需要请联系管理员。",
+        "maintenance": "🛠 机器人目前正在维护中，请稍后再试。",
+        "membership_required": "🔒 使用本机器人前，请先加入指定的频道和群组，然后点击验证按钮。",
+        "membership_api_error": "\n\n无法验证至少一个订阅，请联系管理员检查机器人权限。",
+        "forced_channels": "🔒 请先加入以下频道以继续：",
+        "forced_check_btn": "✅ 验证订阅",
+        "gift_claimed": "🎁 **恭喜！** 您已领取 `{points}` 积分礼物。\n\n",
+        "gift_already": "ℹ️ 您已经领取过该礼物。\n\n",
+        "gift_exhausted": "⚠️ 该礼物的领取名额已用完。\n\n",
+        "gift_invalid": "⚠️ 礼物链接无效或不可用。\n\n",
+        "welcome": (
+            "欢迎你，{name} 👋\n\n"
+            "🚀 **Al-Amir 推广机器人** — 频道/群组推广与积分兑换。\n\n"
+            "🆔 您的 ID：`{user_id}`\n"
+            "💎 当前余额：`{balance}` 积分\n\n"
+            "请从菜单中选择所需服务："
+        ),
+        "stopped": "已关闭可选广播消息，发送 /start 可重新开启。",
+        "cancelled": "已取消当前操作。",
+    },
+    "ko": {
+        "default_name": "친구",
+        "banned": "🚫 봇 사용이 제한된 계정입니다. 필요 시 관리자에게 문의하세요.",
+        "maintenance": "🛠 현재 봇 점검 중입니다. 잠시 후 다시 시도해 주세요.",
+        "membership_required": "🔒 봇을 이용하려면 지정된 채널과 그룹에 가입한 뒤 확인 버튼을 눌러 주세요.",
+        "membership_api_error": "\n\n일부 가입 여부를 확인하지 못했습니다. 관리자에게 봇 권한 확인을 요청하세요.",
+        "forced_channels": "🔒 계속하려면 아래 채널에 가입해 주세요:",
+        "forced_check_btn": "✅ 가입 확인",
+        "gift_claimed": "🎁 **축하합니다!** `{points}` 포인트 선물이 지급되었습니다.\n\n",
+        "gift_already": "ℹ️ 이미 해당 선물을 수령하셨습니다.\n\n",
+        "gift_exhausted": "⚠️ 이 선물의 수령 인원이 모두 찼습니다.\n\n",
+        "gift_invalid": "⚠️ 유효하지 않거나 이용할 수 없는 선물 링크입니다.\n\n",
+        "welcome": (
+            "환영합니다, {name} 👋\n\n"
+            "🚀 **Al-Amir 홍보 봇** — 채널/그룹 홍보 및 포인트 교환.\n\n"
+            "🆔 내 ID: `{user_id}`\n"
+            "💎 현재 잔액: `{balance}` 포인트\n\n"
+            "메뉴에서 원하는 서비스를 선택하세요:"
+        ),
+        "stopped": "선택적 공지 메시지가 중지되었습니다. 다시 켜려면 /start 를 보내세요.",
+        "cancelled": "현재 작업이 취소되었습니다.",
+    },
+    "ja": {
+        "default_name": "友人",
+        "banned": "🚫 このBotの利用は制限されています。必要に応じて管理者へお問い合わせください。",
+        "maintenance": "🛠 現在Botはメンテナンス中です。しばらくしてからお試しください。",
+        "membership_required": "🔒 Botを利用するには指定のチャンネルとグループに参加し、確認ボタンを押してください。",
+        "membership_api_error": "\n\n一部の参加状況を確認できませんでした。管理者にBot権限の確認をご連絡ください。",
+        "forced_channels": "🔒 続行するには以下のチャンネルに参加してください：",
+        "forced_check_btn": "✅ 参加を確認",
+        "gift_claimed": "🎁 **おめでとうございます！** `{points}` ポイントのギフトを受け取りました。\n\n",
+        "gift_already": "ℹ️ このギフトはすでに受け取り済みです。\n\n",
+        "gift_exhausted": "⚠️ このギフトの受け取り上限に達しました。\n\n",
+        "gift_invalid": "⚠️ 無効または利用できないギフトリンクです。\n\n",
+        "welcome": (
+            "ようこそ、{name} 👋\n\n"
+            "🚀 **Al-Amir 宣伝Bot** — チャンネル/グループの宣伝とポイント交換。\n\n"
+            "🆔 あなたのID：`{user_id}`\n"
+            "💎 現在の残高：`{balance}` ポイント\n\n"
+            "メニューからサービスを選択してください："
+        ),
+        "stopped": "任意の配信メッセージを停止しました。再開するには /start を送信してください。",
+        "cancelled": "現在の操作をキャンセルしました。",
+    },
 }
 
 
@@ -271,6 +337,26 @@ def _normalize_supported_lang(raw: str | None) -> str | None:
 
 def resolve_user_lang(language_code: str | None) -> str:
     return _normalize_supported_lang(language_code) or "ar"
+
+
+async def persist_user_lang(db: Database, user_id: int, lang: str) -> None:
+    norm = _normalize_supported_lang(lang)
+    if not norm:
+        return
+    for method_name in ("set_user_lang", "update_user_lang"):
+        fn = getattr(db, method_name, None)
+        if callable(fn):
+            try:
+                await fn(user_id, norm)
+                return
+            except Exception:
+                logger.debug("Could not persist user lang via %s for %s", method_name, user_id)
+    set_setting_fn = getattr(db, "set_setting", None)
+    if callable(set_setting_fn):
+        try:
+            await set_setting_fn(f"user_lang:{user_id}", norm)
+        except Exception:
+            logger.debug("Could not persist user lang setting for %s", user_id)
 
 
 async def _get_active_lang(
@@ -288,21 +374,49 @@ async def _get_active_lang(
         try:
             row = await get_user_fn(user_id)
             if isinstance(row, dict):
-                db_lang = _normalize_supported_lang(row.get("lang"))
+                db_lang = _normalize_supported_lang(row.get("lang") or row.get("language_code"))
                 if db_lang:
                     context.user_data["lang"] = db_lang
                     return db_lang
         except Exception:
             logger.debug("Could not fetch user lang from db for %s", user_id)
 
+    get_setting_fn = getattr(db, "get_setting", None)
+    if callable(get_setting_fn):
+        try:
+            saved = await get_setting_fn(f"user_lang:{user_id}", "")
+            saved_lang = _normalize_supported_lang(saved)
+            if saved_lang:
+                context.user_data["lang"] = saved_lang
+                return saved_lang
+        except Exception:
+            logger.debug("Could not fetch user lang setting for %s", user_id)
+
     resolved = resolve_user_lang(tg_language_code)
     context.user_data["lang"] = resolved
+    await persist_user_lang(db, user_id, resolved)
     return resolved
 
 
+async def _get_button_colors(db: Database, context: ContextTypes.DEFAULT_TYPE) -> dict[str, str]:
+    cached = context.application.bot_data.get("button_colors")
+    if isinstance(cached, dict) and cached:
+        return cached
+    get_colors_fn = getattr(db, "get_button_colors", None)
+    if callable(get_colors_fn):
+        try:
+            colors = await get_colors_fn()
+            if isinstance(colors, dict):
+                context.application.bot_data["button_colors"] = colors
+                return colors
+        except Exception:
+            logger.debug("Could not load button colors")
+    return {}
+
+
 def tr(lang: str, key: str, **kwargs: object) -> str:
-    pack = TRANSLATIONS.get(lang) or (TRANSLATIONS["en"] if lang != "ar" else TRANSLATIONS["ar"])
-    template = pack.get(key) or TRANSLATIONS["en"].get(key) or TRANSLATIONS["ar"].get(key, "")
+    pack = TRANSLATIONS.get(lang) or TRANSLATIONS["ar"]
+    template = pack.get(key) or TRANSLATIONS["ar"].get(key, "")
     if kwargs:
         try:
             return template.format(**kwargs)
@@ -433,6 +547,7 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     balance_display = await _get_user_balance(db, user.id)
     display_name = user.first_name or tr(lang, "default_name")
     labels = await db.get_button_labels()
+    colors = await _get_button_colors(db, context)
 
     body_text = tr(
         lang,
@@ -446,7 +561,7 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     await msg.reply_text(
         welcome_text,
         parse_mode="Markdown",
-        reply_markup=main_menu(is_admin, labels, lang=lang),
+        reply_markup=main_menu(is_admin, labels, lang=lang, styles=colors),
     )
 
 
