@@ -8,7 +8,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.error import BadRequest
 from telegram.ext import ContextTypes
 
-from campaigns import auto_schedule_on_activation, bot_is_admin_in_chat
+from campaigns import auto_schedule_on_activation, bot_is_admin_in_chat, resolve_user_lang
 from database import Database
 from keyboards import admin_menu
 from security import is_positive_int
@@ -52,6 +52,69 @@ _LABEL_NAMES = {
     "shop": "الشحن والإعلانات",
     "daily": "الهدية اليومية",
     "my_campaigns": "تمويلاتي",
+}
+
+_COLOR_OPTIONS = ("default", "primary", "success", "danger")
+_COLOR_LABELS = {
+    "default": "افتراضي ⚪️",
+    "primary": "أزرق 🔵",
+    "success": "أخضر 🟢",
+    "danger": "أحمر 🔴",
+}
+
+_POINT_NOTIFY_TEXTS: dict[str, dict[str, str]] = {
+    "ar": {
+        "add": "تم إضافة {amount} نقطة إلى حسابك بواسطة الإدارة. رصيدك الحالي: {balance} نقطة.",
+        "deduct": "تم خصم {amount} نقطة من حسابك بواسطة الإدارة. رصيدك الحالي: {balance} نقطة.",
+    },
+    "en": {
+        "add": "Admin added {amount} pts to your account. Current balance: {balance} pts.",
+        "deduct": "Admin deducted {amount} pts from your account. Current balance: {balance} pts.",
+    },
+    "es": {
+        "add": "La administración añadió {amount} pts a tu cuenta. Saldo actual: {balance} pts.",
+        "deduct": "La administración descontó {amount} pts de tu cuenta. Saldo actual: {balance} pts.",
+    },
+    "fr": {
+        "add": "L'admin a ajouté {amount} pts à votre compte. Solde actuel : {balance} pts.",
+        "deduct": "L'admin a retiré {amount} pts de votre compte. Solde actuel : {balance} pts.",
+    },
+    "ru": {
+        "add": "Администратор начислил {amount} балл. на ваш счёт. Текущий баланс: {balance} балл.",
+        "deduct": "Администратор списал {amount} балл. с вашего счёта. Текущий баланс: {balance} балл.",
+    },
+    "tr": {
+        "add": "Yönetici hesabınıza {amount} puan ekledi. Güncel bakiye: {balance} puan.",
+        "deduct": "Yönetici hesabınızdan {amount} puan düşürdü. Güncel bakiye: {balance} puan.",
+    },
+    "id": {
+        "add": "Admin menambahkan {amount} poin ke akun Anda. Saldo saat ini: {balance} poin.",
+        "deduct": "Admin mengurangi {amount} poin dari akun Anda. Saldo saat ini: {balance} poin.",
+    },
+    "pt": {
+        "add": "O admin adicionou {amount} pts à sua conta. Saldo atual: {balance} pts.",
+        "deduct": "O admin removeu {amount} pts da sua conta. Saldo atual: {balance} pts.",
+    },
+    "fa": {
+        "add": "مدیریت {amount} امتیاز به حساب شما اضافه کرد. موجودی فعلی: {balance} امتیاز.",
+        "deduct": "مدیریت {amount} امتیاز از حساب شما کسر کرد. موجودی فعلی: {balance} امتیاز.",
+    },
+    "de": {
+        "add": "Der Admin hat {amount} Pkt. gutgeschrieben. Aktuelles Guthaben: {balance} Pkt.",
+        "deduct": "Der Admin hat {amount} Pkt. abgezogen. Aktuelles Guthaben: {balance} Pkt.",
+    },
+    "zh": {
+        "add": "管理员已向您的账户增加 {amount} 积分。当前余额：{balance} 积分。",
+        "deduct": "管理员已从您的账户扣除 {amount} 积分。当前余额：{balance} 积分。",
+    },
+    "ko": {
+        "add": "관리자가 계정에 {amount} P를 지급했습니다. 현재 잔액: {balance} P.",
+        "deduct": "관리자가 계정에서 {amount} P를 차감했습니다. 현재 잔액: {balance} P.",
+    },
+    "ja": {
+        "add": "管理者が {amount} pt を付与しました。現在の残高：{balance} pt。",
+        "deduct": "管理者が {amount} pt を差し引きました。現在の残高：{balance} pt。",
+    },
 }
 
 _USER_ACTIONS = {"add", "deduct", "gift", "info", "ban", "unban"}
@@ -98,6 +161,57 @@ def _parse_setting_value(raw: str) -> int | None:
     if cleaned == "0":
         return 0
     return is_positive_int(cleaned, _MAX_SETTING_VALUE)
+
+
+async def _get_button_colors_map(db: Database, context: ContextTypes.DEFAULT_TYPE) -> dict[str, str]:
+    getter = getattr(db, "get_button_colors", None)
+    if callable(getter):
+        try:
+            colors = await getter()
+            if isinstance(colors, dict):
+                context.application.bot_data["button_colors"] = colors
+                return colors
+        except Exception:
+            logger.exception("Failed loading button colors from DB")
+    cached = context.application.bot_data.get("button_colors")
+    return cached if isinstance(cached, dict) else {}
+
+
+async def _set_button_color_value(
+    db: Database,
+    context: ContextTypes.DEFAULT_TYPE,
+    button_key: str,
+    color_key: str,
+) -> None:
+    setter = getattr(db, "set_button_color", None)
+    if callable(setter):
+        await setter(button_key, color_key)
+    else:
+        await db.set_setting(f"btn_color_{button_key}", color_key)
+    colors = dict(context.application.bot_data.get("button_colors") or {})
+    colors[button_key] = color_key
+    context.application.bot_data["button_colors"] = colors
+
+
+def _build_admin_home_markup(
+    labels: dict[str, str],
+    colors: dict[str, str],
+) -> InlineKeyboardMarkup:
+    try:
+        base_markup = admin_menu(labels, colors)
+    except TypeError:
+        base_markup = admin_menu(labels)
+
+    extra_rows = [
+        [
+            InlineKeyboardButton("🕒 سجل الداخلين", callback_data="admin:visitors"),
+            InlineKeyboardButton("📈 التضخم والنقاط", callback_data="admin:economy"),
+        ],
+        [
+            InlineKeyboardButton("🏆 ترتيب الأرصدة (كبير → صغير)", callback_data="admin:balances_desc"),
+        ],
+    ]
+    return InlineKeyboardMarkup(list(base_markup.inline_keyboard) + extra_rows)
 
 
 async def _safe_answer_query(query, text: str | None = None, show_alert: bool = False) -> None:
@@ -169,6 +283,7 @@ def _settings_keyboard(maintenance: bool) -> InlineKeyboardMarkup:
         ],
         [
             InlineKeyboardButton("✏️ تعديل أسماء الأزرار", callback_data="admin:labels_menu"),
+            InlineKeyboardButton("🎨 ألوان الأزرار", callback_data="admin:colors_menu"),
         ],
         [
             InlineKeyboardButton("🎟 روابط الهدايا للتوزيع", callback_data="admin:gifts"),
@@ -190,6 +305,54 @@ def _settings_keyboard(maintenance: bool) -> InlineKeyboardMarkup:
             InlineKeyboardButton("⬅️ رجوع", callback_data="admin:home"),
         ],
     ])
+
+
+async def _render_colors_menu(
+    query,
+    db: Database,
+    context: ContextTypes.DEFAULT_TYPE,
+    selected_key: str | None = None,
+) -> None:
+    colors = await _get_button_colors_map(db, context)
+    active_key = selected_key if selected_key in _LABEL_NAMES else next(iter(_LABEL_NAMES.keys()))
+    current_color = colors.get(active_key, "default")
+
+    lines = [
+        "🎨 **إعدادات ألوان الأزرار**\n",
+        f"• الزر المحدد: **{_LABEL_NAMES[active_key]}**",
+        f"• اللون الحالي: **{_COLOR_LABELS.get(current_color, current_color)}**\n",
+        "اختر الزر أولًا ثم اضغط على اللون المطلوب:",
+    ]
+
+    rows: list[list[InlineKeyboardButton]] = []
+    label_items = list(_LABEL_NAMES.items())
+    for i in range(0, len(label_items), 2):
+        row: list[InlineKeyboardButton] = []
+        for k, ar_name in label_items[i : i + 2]:
+            c_name = _COLOR_LABELS.get(colors.get(k, "default"), "افتراضي")
+            mark = "▪️ " if k == active_key else ""
+            row.append(
+                InlineKeyboardButton(
+                    f"{mark}{ar_name[:12]} ({c_name.split()[0]})",
+                    callback_data=f"admin:colors_menu:{k}",
+                )
+            )
+        rows.append(row)
+
+    color_row: list[InlineKeyboardButton] = []
+    for c_key in _COLOR_OPTIONS:
+        mark = "✅ " if current_color == c_key else ""
+        color_row.append(
+            InlineKeyboardButton(
+                f"{mark}{_COLOR_LABELS[c_key]}",
+                callback_data=f"admin:color_set:{active_key}:{c_key}",
+            )
+        )
+    rows.append(color_row[:2])
+    rows.append(color_row[2:])
+    rows.append([InlineKeyboardButton("⬅️ إعدادات", callback_data="admin:settings")])
+
+    await _safe_edit_message(query, "\n".join(lines), parse_mode="Markdown", reply_markup=InlineKeyboardMarkup(rows))
 
 
 async def _render_workers_menu(query, db: Database) -> None:
@@ -229,7 +392,7 @@ async def _render_workers_menu(query, db: Database) -> None:
     await _safe_edit_message(query, text, parse_mode="Markdown", reply_markup=markup)
 
 
-async def _render_settings_view(query, db: Database) -> None:
+async def _render_settings_view(query, db: Database, context: ContextTypes.DEFAULT_TYPE | None = None) -> None:
     daily = await db.get_setting("daily_reward", "5")
     campaign_reward = await db.get_setting("default_campaign_reward", "20")
     forced_rew = await db.get_setting("forced_join_reward", "30")
@@ -243,6 +406,8 @@ async def _render_settings_view(query, db: Database) -> None:
     maintenance = (await db.get_setting("maintenance", "0")) == "1"
     chats = await db.get_required_chats()
     w_stats = await db.get_worker_accounts_stats()
+    colors = await _get_button_colors_map(db, context) if context else {}
+    colored_count = sum(1 for k in _LABEL_NAMES if colors.get(k, "default") != "default")
 
     text = (
         "⚙️ **إعدادات البوت**\n\n"
@@ -254,6 +419,7 @@ async def _render_settings_view(query, db: Database) -> None:
         f"• مكافأة الداعي / المدعو: `{inviter}` / `{new_user}`\n"
         f"• التحويل (أدنى/أقصى/عمولة): `{t_min}` / `{t_max}` / `{t_fee}`\n"
         f"• حد الحسابات المجدولة: `{w_stats['max_limit']}` (مربوط: `{w_stats['total']}`)\n"
+        f"• أزرار ملوّنة مخصصة: `{colored_count}/{len(_LABEL_NAMES)}`\n"
         f"• وضع الصيانة: {'مفعّل' if maintenance else 'متوقف'}\n"
         f"• اشتراكات إجبارية مفعّلة: `{len(chats)}`"
     )
@@ -337,22 +503,12 @@ async def admin_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     if data == "admin:home":
         _clear_admin_flow(context)
         labels = await db.get_button_labels()
-        base_markup = admin_menu(labels)
-        extra_rows = [
-            [
-                InlineKeyboardButton("🕒 سجل الداخلين", callback_data="admin:visitors"),
-                InlineKeyboardButton("📈 التضخم والنقاط", callback_data="admin:economy"),
-            ],
-            [
-                InlineKeyboardButton("🏆 ترتيب الأرصدة (كبير → صغير)", callback_data="admin:balances_desc"),
-            ],
-        ]
-        merged_rows = list(base_markup.inline_keyboard) + extra_rows
+        colors = await _get_button_colors_map(db, context)
         await _safe_edit_message(
             query,
             "🛠 **لوحة تحكم المدير**\nاختر القسم:",
             parse_mode="Markdown",
-            reply_markup=InlineKeyboardMarkup(merged_rows),
+            reply_markup=_build_admin_home_markup(labels, colors),
         )
         return
 
@@ -460,6 +616,25 @@ async def admin_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             rows.append([InlineKeyboardButton(f"تعديل: {ar_name}", callback_data=f"admin:label_edit:{k}")])
         rows.append([InlineKeyboardButton("⬅️ إعدادات", callback_data="admin:settings")])
         await _safe_edit_message(query, "\n".join(lines), parse_mode="Markdown", reply_markup=InlineKeyboardMarkup(rows))
+        return
+
+    if data == "admin:colors_menu" or data.startswith("admin:colors_menu:"):
+        _clear_admin_flow(context)
+        selected_key = data.split(":", 2)[2] if data.startswith("admin:colors_menu:") else None
+        await _render_colors_menu(query, db, context, selected_key=selected_key)
+        return
+
+    if data.startswith("admin:color_set:"):
+        parts = data.split(":")
+        if len(parts) < 4:
+            return
+        btn_key, color_key = parts[2], parts[3]
+        if btn_key not in _LABEL_NAMES or color_key not in _COLOR_OPTIONS:
+            return
+        _clear_admin_flow(context)
+        await _set_button_color_value(db, context, btn_key, color_key)
+        await db.add_admin_log(actor_id, "button_color_update", f"{btn_key}={color_key}")
+        await _render_colors_menu(query, db, context, selected_key=btn_key)
         return
 
     if data.startswith("admin:label_edit:"):
@@ -579,7 +754,11 @@ async def admin_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         if changed and new_status == "active":
             await auto_schedule_on_activation(db, campaign_id, new_status)
         await db.add_admin_log(actor_id, f"campaign_{action}", f"campaign_id={campaign_id}")
-        message = "تم تحديث التمويل وجدولة الحسابات المطلوبة." if (changed and new_status == "active") else ("تم تحديث التمويل." if changed else "تعذر تحديث التمويل.")
+        message = (
+            "تم تحديث التمويل وجدولة الحسابات المطلوبة."
+            if (changed and new_status == "active")
+            else ("تم تحديث التمويل." if changed else "تعذر تحديث التمويل.")
+        )
         markup = InlineKeyboardMarkup([
             [InlineKeyboardButton("عرض التمويل", callback_data=f"admin:campaign:view:{campaign_id}")],
             [InlineKeyboardButton("قائمة التمويل", callback_data="admin:campaigns")],
@@ -630,7 +809,7 @@ async def admin_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
     if data == "admin:settings":
         _clear_admin_flow(context)
-        await _render_settings_view(query, db)
+        await _render_settings_view(query, db, context)
         return
 
     if data == "admin:members_report":
@@ -715,7 +894,19 @@ async def admin_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         _clear_admin_flow(context)
         context.user_data["flow"] = "admin_setting_value"
         context.user_data["setting_key"] = key
-        min_val = 1 if key in ("default_campaign_reward", "forced_join_reward", "slow_join_reward", "stars_points_rate", "transfer_min", "transfer_max") else 0
+        min_val = (
+            1
+            if key
+            in (
+                "default_campaign_reward",
+                "forced_join_reward",
+                "slow_join_reward",
+                "stars_points_rate",
+                "transfer_min",
+                "transfer_max",
+            )
+            else 0
+        )
         hint = " (كم نقطة تمنح لكل نجمة واحدة)" if key == "stars_points_rate" else ""
         await _safe_edit_message(query, f"أرسل القيمة الجديدة كعدد صحيح من {min_val} إلى {_MAX_SETTING_VALUE}{hint}.")
         return
@@ -725,7 +916,7 @@ async def admin_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         new_value = "0" if current == "1" else "1"
         await db.set_setting("maintenance", new_value)
         await db.add_admin_log(actor_id, "maintenance_toggle", new_value)
-        await _render_settings_view(query, db)
+        await _render_settings_view(query, db, context)
         return
 
     if data == "admin:required:add":
@@ -816,6 +1007,7 @@ async def handle_admin_message(update: Update, context: ContextTypes.DEFAULT_TYP
 
         async def _sync_bg():
             from app import run_profile_sync_batch
+
             done = await run_profile_sync_batch(db, limit=limit_val)
             try:
                 await msg.reply_text(f"✅ اكتملت مزامنة الملفات الشخصية. الحسابات المحدّثة: `{done}`.", parse_mode="Markdown")
@@ -971,10 +1163,13 @@ async def handle_admin_message(update: Update, context: ContextTypes.DEFAULT_TYP
             await db.add_admin_log(admin_id, kind, f"user={target_id}, amount={signed}")
             await msg.reply_text(f"تمت العملية. رصيد المستخدم الجديد: {balance} نقطة.")
             try:
-                action_text = "إضافة" if signed > 0 else "خصم"
+                user_row = await db.get_user(target_id) or {}
+                u_lang = resolve_user_lang(user_row.get("language_code") or user_row.get("lang"))
+                notify_pack = _POINT_NOTIFY_TEXTS.get(u_lang) or _POINT_NOTIFY_TEXTS["ar"]
+                tpl = notify_pack["deduct"] if signed < 0 else notify_pack["add"]
                 await context.bot.send_message(
                     target_id,
-                    f"تم {action_text} {amount} نقطة إلى حسابك بواسطة الإدارة. رصيدك الحالي: {balance} نقطة.",
+                    tpl.format(amount=amount, balance=balance),
                 )
             except Exception:
                 pass
@@ -990,7 +1185,19 @@ async def handle_admin_message(update: Update, context: ContextTypes.DEFAULT_TYP
             _clear_admin_flow(context)
             return True
 
-        min_val = 1 if key in ("default_campaign_reward", "forced_join_reward", "slow_join_reward", "stars_points_rate", "transfer_min", "transfer_max") else 0
+        min_val = (
+            1
+            if key
+            in (
+                "default_campaign_reward",
+                "forced_join_reward",
+                "slow_join_reward",
+                "stars_points_rate",
+                "transfer_min",
+                "transfer_max",
+            )
+            else 0
+        )
         value = _parse_setting_value(text)
         if value is None or value < min_val:
             await msg.reply_text(f"القيمة يجب أن تكون عددًا صحيحًا من {min_val} إلى {_MAX_SETTING_VALUE}.")
