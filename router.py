@@ -42,6 +42,7 @@ async def message_router(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             return
     except Exception:
         user_id = update.effective_user.id if update and update.effective_user else None
-        active_flow = context.user_data.get("flow") if context and context.user_data else None
+        user_data = getattr(context, "user_data", None)
+        active_flow = user_data.get("flow") if isinstance(user_data, dict) else None
         logger.exception("Message flow failed (user_id=%s, flow=%s)", user_id, active_flow)
         await _safe_notify_error(update)
