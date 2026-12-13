@@ -210,6 +210,10 @@ def _ut(lang: str, key: str, **kwargs: object) -> str:
     return tpl
 
 
+def _escape_md_inline(value: str) -> str:
+    return value.replace("`", "").replace("*", "").replace("_", "")
+
+
 def _get_admin_id(context: ContextTypes.DEFAULT_TYPE) -> int | None:
     if ADMIN_USER_ID and int(ADMIN_USER_ID) > 0:
         return int(ADMIN_USER_ID)
@@ -275,6 +279,28 @@ async def _persist_user_lang(db: Database, user_id: int, lang: str) -> None:
                 return
             except Exception:
                 logger.debug("Could not persist user lang via %s for %s", fn_name, user_id)
+    set_setting_fn = getattr(db, "set_setting", None)
+    if callable(set_setting_fn):
+        try:
+            await set_setting_fn(f"user_lang:{user_id}", lang)
+        except Exception:
+            logger.debug("Could not persist user lang setting for %s", user_id)
+
+
+async def _get_button_colors(db: Database, context: ContextTypes.DEFAULT_TYPE) -> dict[str, str]:
+    cached = context.application.bot_data.get("button_colors")
+    if isinstance(cached, dict) and cached:
+        return cached
+    get_colors_fn = getattr(db, "get_button_colors", None)
+    if callable(get_colors_fn):
+        try:
+            colors = await get_colors_fn()
+            if isinstance(colors, dict):
+                context.application.bot_data["button_colors"] = colors
+                return colors
+        except Exception:
+            logger.debug("Could not fetch button colors")
+    return {}
 
 
 def _language_keyboard() -> InlineKeyboardMarkup:
@@ -416,7 +442,7 @@ async def check_and_notify_24h_leaves(
         bal_after = int(user_after.get("balance") or 0)
         debt_after = int(user_after.get("join_debt") or 0)
         deducted_from_bal = max(0, bal_before - bal_after)
-        chat_name = str(claim.get("chat_title") or claim.get("chat_id") or "القناة/المجموعة")
+        chat_name = _escape_md_inline(str(claim.get("chat_title") or claim.get("chat_id") or "القناة/المجموعة"))
 
         if bal_before <= 0:
             notices.append(
@@ -599,6 +625,7 @@ async def membership_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
     admin_id = _get_admin_id(context)
     is_admin = admin_id is not None and user_id == admin_id
     labels = await db.get_button_labels()
+    colors = await _get_button_colors(db, context)
     user_row = await db.get_user(user_id)
     lang = _get_user_lang(user_row, query.from_user, context)
 
@@ -637,7 +664,7 @@ async def membership_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
         query,
         f"{prefix}{_ut(lang, 'sub_ok')}",
         parse_mode="Markdown",
-        reply_markup=main_menu(is_admin, labels, lang),
+        reply_markup=main_menu(is_admin, labels, lang, styles=colors),
     )
 
 
@@ -653,6 +680,7 @@ async def user_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     admin_id = _get_admin_id(context)
     is_admin = admin_id is not None and user_id == admin_id
     labels = await db.get_button_labels()
+    colors = await _get_button_colors(db, context)
     user_row = await db.get_user(user_id)
     lang = _get_user_lang(user_row, query.from_user, context)
 
@@ -675,7 +703,7 @@ async def user_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
             query,
             f"{notice}\n\n{_ut(chosen, 'home_title')}",
             parse_mode="Markdown",
-            reply_markup=main_menu(is_admin, labels, chosen),
+            reply_markup=main_menu(is_admin, labels, chosen, styles=colors),
         )
         return
 
@@ -687,7 +715,7 @@ async def user_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
 
     if data == "user:home":
         home_text = f"{leave_notice}\n\n{_ut(lang, 'home_title')}" if leave_notice else _ut(lang, "home_title")
-        await _safe_edit(query, home_text, parse_mode="Markdown", reply_markup=main_menu(is_admin, labels, lang))
+        await _safe_edit(query, home_text, parse_mode="Markdown", reply_markup=main_menu(is_admin, labels, lang, styles=colors))
         return
 
     if data == "user:future_hub":
@@ -741,7 +769,7 @@ async def user_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         for tx in transactions:
             amount = int(tx["amount"])
             sign = "+" if amount > 0 else ""
-            note = str(tx.get("note") or "")[:70]
+            note = _escape_md_inline(str(tx.get("note") or "")[:70])
             lines.append(_ut(lang, "wal_item", kind=tx["kind"], sign=sign, amount=amount, note=note))
         if leave_notice:
             lines = [leave_notice, "", *lines]
@@ -778,7 +806,7 @@ async def user_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
             r_inv = rank_cfg[key]["invites"]
             if idx <= len(top_rows):
                 item = top_rows[idx - 1]
-                uname = f"@{item['username']}" if item.get("username") else str(item["user_id"])
+                uname = _escape_md_inline(f"@{item['username']}" if item.get("username") else str(item["user_id"]))
                 lines.append(
                     _ut(
                         lang,
