@@ -22,7 +22,7 @@ from telegram.ext import (
 )
 
 from admin import admin_callback
-from campaigns import campaign_callback, process_due_claims
+from campaigns import campaign_callback, process_due_claims, resolve_user_lang
 from config import load_settings
 from database import Database
 from router import message_router
@@ -41,16 +41,192 @@ _WORKER_RECOVER_INTERVAL_SECONDS = 180
 _BACKUP_INTERVAL_SECONDS = 24 * 60 * 60
 _DEFAULT_ADMIN_ID = 7443004715
 
+_PAYMENT_TEXTS: dict[str, dict[str, str]] = {
+    "ar": {
+        "invalid_invoice": "تعذر التحقق من فاتورة الشحن.",
+        "db_missing_paid": "⚠️ تم استلام الدفع، يرجى التواصل مع الإدارة لتحديث الرصيد.",
+        "grant_failed": "⚠️ تعذر إضافة النقاط تلقائيًا، يرجى إرسال /start ثم التواصل مع الإدارة.",
+        "already_processed": "✅ تم تأكيد عملية الشحن مسبقًا.\n💎 رصيدك الحالي: `{balance}` نقطة.",
+        "paid_success": (
+            "🎉 **تم شحن رصيدك فورًا بنجاح!**\n\n"
+            "⭐ النجوم المدفوعة: `{stars}` نجمة\n"
+            "➕ النقاط المضافة: `{points}` نقطة\n"
+            "💎 رصيدك الحالي: `{balance}` نقطة"
+        ),
+    },
+    "en": {
+        "invalid_invoice": "Could not verify the top-up invoice.",
+        "db_missing_paid": "⚠️ Payment received, please contact support to update your balance.",
+        "grant_failed": "⚠️ Could not credit points automatically; send /start and contact support.",
+        "already_processed": "✅ This top-up was already confirmed.\n💎 Current balance: `{balance}` pts.",
+        "paid_success": (
+            "🎉 **Your balance has been topped up!**\n\n"
+            "⭐ Stars paid: `{stars}`\n"
+            "➕ Points added: `{points}` pts\n"
+            "💎 Current balance: `{balance}` pts"
+        ),
+    },
+    "es": {
+        "invalid_invoice": "No se pudo verificar la factura de recarga.",
+        "db_missing_paid": "⚠️ Pago recibido, contacta al soporte para actualizar tu saldo.",
+        "grant_failed": "⚠️ No se pudieron acreditar los puntos; envía /start y contacta al soporte.",
+        "already_processed": "✅ Esta recarga ya fue confirmada.\n💎 Saldo actual: `{balance}` pts.",
+        "paid_success": (
+            "🎉 **¡Tu saldo se recargó al instante!**\n\n"
+            "⭐ Stars pagadas: `{stars}`\n"
+            "➕ Puntos añadidos: `{points}` pts\n"
+            "💎 Saldo actual: `{balance}` pts"
+        ),
+    },
+    "fr": {
+        "invalid_invoice": "Impossible de vérifier la facture de recharge.",
+        "db_missing_paid": "⚠️ Paiement reçu, contactez le support pour mettre à jour votre solde.",
+        "grant_failed": "⚠️ Crédit automatique impossible ; envoyez /start et contactez le support.",
+        "already_processed": "✅ Cette recharge a déjà été confirmée.\n💎 Solde actuel : `{balance}` pts.",
+        "paid_success": (
+            "🎉 **Votre solde a été rechargé !**\n\n"
+            "⭐ Stars payées : `{stars}`\n"
+            "➕ Points ajoutés : `{points}` pts\n"
+            "💎 Solde actuel : `{balance}` pts"
+        ),
+    },
+    "ru": {
+        "invalid_invoice": "Не удалось проверить счёт на пополнение.",
+        "db_missing_paid": "⚠️ Платёж получен, обратитесь к администратору для обновления баланса.",
+        "grant_failed": "⚠️ Не удалось начислить баллы автоматически; отправьте /start и напишите поддержке.",
+        "already_processed": "✅ Это пополнение уже подтверждено.\n💎 Текущий баланс: `{balance}` балл.",
+        "paid_success": (
+            "🎉 **Баланс успешно пополнен!**\n\n"
+            "⭐ Оплачено звёзд: `{stars}`\n"
+            "➕ Начислено баллов: `{points}`\n"
+            "💎 Текущий баланс: `{balance}` балл."
+        ),
+    },
+    "tr": {
+        "invalid_invoice": "Yükleme faturası doğrulanamadı.",
+        "db_missing_paid": "⚠️ Ödeme alındı, bakiyeniz için destek ile iletişime geçin.",
+        "grant_failed": "⚠️ Puanlar otomatik eklenemedi; /start gönderip destekle iletişime geçin.",
+        "already_processed": "✅ Bu yükleme zaten onaylandı.\n💎 Güncel bakiye: `{balance}` puan.",
+        "paid_success": (
+            "🎉 **Bakiyeniz anında yüklendi!**\n\n"
+            "⭐ Ödenen Yıldız: `{stars}`\n"
+            "➕ Eklenen Puan: `{points}` puan\n"
+            "💎 Güncel bakiye: `{balance}` puan"
+        ),
+    },
+    "id": {
+        "invalid_invoice": "Gagal memverifikasi tagihan top-up.",
+        "db_missing_paid": "⚠️ Pembayaran diterima, hubungi admin untuk memperbarui saldo.",
+        "grant_failed": "⚠️ Poin gagal ditambahkan otomatis; kirim /start lalu hubungi admin.",
+        "already_processed": "✅ Top-up ini sudah dikonfirmasi.\n💎 Saldo saat ini: `{balance}` poin.",
+        "paid_success": (
+            "🎉 **Saldo Anda berhasil diisi ulang!**\n\n"
+            "⭐ Stars dibayar: `{stars}`\n"
+            "➕ Poin ditambahkan: `{points}` poin\n"
+            "💎 Saldo saat ini: `{balance}` poin"
+        ),
+    },
+    "pt": {
+        "invalid_invoice": "Não foi possível verificar a fatura de recarga.",
+        "db_missing_paid": "⚠️ Pagamento recebido, fale com o suporte para atualizar o saldo.",
+        "grant_failed": "⚠️ Falha ao creditar automaticamente; envie /start e fale com o suporte.",
+        "already_processed": "✅ Esta recarga já foi confirmada.\n💎 Saldo atual: `{balance}` pts.",
+        "paid_success": (
+            "🎉 **Seu saldo foi recarregado!**\n\n"
+            "⭐ Stars pagas: `{stars}`\n"
+            "➕ Pontos adicionados: `{points}` pts\n"
+            "💎 Saldo atual: `{balance}` pts"
+        ),
+    },
+    "fa": {
+        "invalid_invoice": "تأیید فاکتور شارژ امکان‌پذیر نبود.",
+        "db_missing_paid": "⚠️ پرداخت دریافت شد؛ برای به‌روزرسانی موجودی با پشتیبانی تماس بگیرید.",
+        "grant_failed": "⚠️ افزودن خودکار امتیاز انجام نشد؛ /start بفرستید و با پشتیبانی تماس بگیرید.",
+        "already_processed": "✅ این شارژ قبلاً تأیید شده است.\n💎 موجودی فعلی: `{balance}` امتیاز.",
+        "paid_success": (
+            "🎉 **موجودی شما با موفقیت شارژ شد!**\n\n"
+            "⭐ ستاره‌های پرداختی: `{stars}`\n"
+            "➕ امتیاز افزوده‌شده: `{points}` امتیاز\n"
+            "💎 موجودی فعلی: `{balance}` امتیاز"
+        ),
+    },
+    "de": {
+        "invalid_invoice": "Aufladerechnung konnte nicht geprüft werden.",
+        "db_missing_paid": "⚠️ Zahlung erhalten, bitte Support für Guthaben-Update kontaktieren.",
+        "grant_failed": "⚠️ Punkte konnten nicht automatisch gutgeschrieben werden; /start senden und Support melden.",
+        "already_processed": "✅ Diese Aufladung wurde bereits bestätigt.\n💎 Aktuelles Guthaben: `{balance}` Pkt.",
+        "paid_success": (
+            "🎉 **Guthaben erfolgreich aufgeladen!**\n\n"
+            "⭐ Gezahlte Stars: `{stars}`\n"
+            "➕ Gutgeschriebene Punkte: `{points}` Pkt.\n"
+            "💎 Aktuelles Guthaben: `{balance}` Pkt."
+        ),
+    },
+    "zh": {
+        "invalid_invoice": "无法验证充值账单。",
+        "db_missing_paid": "⚠️ 已收到付款，请联系管理员更新余额。",
+        "grant_failed": "⚠️ 无法自动发放积分，请发送 /start 后联系管理员。",
+        "already_processed": "✅ 该笔充值已确认。\n💎 当前余额：`{balance}` 积分。",
+        "paid_success": (
+            "🎉 **余额已即时充值成功！**\n\n"
+            "⭐ 支付 Stars：`{stars}`\n"
+            "➕ 获得积分：`{points}` 积分\n"
+            "💎 当前余额：`{balance}` 积分"
+        ),
+    },
+    "ko": {
+        "invalid_invoice": "충전 인보이스를 확인할 수 없습니다.",
+        "db_missing_paid": "⚠️ 결제가 접수되었습니다. 잔액 반영을 위해 관리자에게 문의하세요.",
+        "grant_failed": "⚠️ 포인트 자동 지급에 실패했습니다. /start 후 관리자에게 문의하세요.",
+        "already_processed": "✅ 이미 확인된 충전 내역입니다.\n💎 현재 잔액: `{balance}` P.",
+        "paid_success": (
+            "🎉 **잔액이 즉시 충전되었습니다!**\n\n"
+            "⭐ 결제된 Stars: `{stars}`\n"
+            "➕ 지급된 포인트: `{points}` P\n"
+            "💎 현재 잔액: `{balance}` P"
+        ),
+    },
+    "ja": {
+        "invalid_invoice": "チャージ請求を確認できませんでした。",
+        "db_missing_paid": "⚠️ 決済を確認しました。残高反映のためサポートへお問い合わせください。",
+        "grant_failed": "⚠️ ポイントを自動付与できませんでした。/start を送信してサポートへご連絡ください。",
+        "already_processed": "✅ このチャージはすでに確定しています。\n💎 現在の残高：`{balance}` pt。",
+        "paid_success": (
+            "🎉 **残高が正常にチャージされました！**\n\n"
+            "⭐ 支払い Stars：`{stars}`\n"
+            "➕ 付与ポイント：`{points}` pt\n"
+            "💎 現在の残高：`{balance}` pt"
+        ),
+    },
+}
+
+
+def _resolve_ctx_lang(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
+    cached = context.user_data.get("lang")
+    if isinstance(cached, str) and cached in _PAYMENT_TEXTS:
+        return cached
+    tg_user = update.effective_user
+    lang = resolve_user_lang(tg_user.language_code if tg_user else None)
+    context.user_data["lang"] = lang
+    return lang
+
+
+def _pay_msg(lang: str, key: str, **kwargs: object) -> str:
+    pack = _PAYMENT_TEXTS.get(lang) or _PAYMENT_TEXTS["ar"]
+    tpl = pack.get(key) or _PAYMENT_TEXTS["ar"].get(key, "")
+    return tpl.format(**kwargs) if kwargs else tpl
+
 
 async def precheckout_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.pre_checkout_query
     if query is None:
         return
+    lang = _resolve_ctx_lang(update, context)
     payload = query.invoice_payload or ""
     if query.currency == "XTR" and payload.startswith("stars:"):
         await query.answer(ok=True)
     else:
-        await query.answer(ok=False, error_message="تعذر التحقق من فاتورة الشحن.")
+        await query.answer(ok=False, error_message=_pay_msg(lang, "invalid_invoice"))
 
 
 async def successful_payment_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -63,9 +239,10 @@ async def successful_payment_handler(update: Update, context: ContextTypes.DEFAU
     if payment.currency != "XTR":
         return
 
+    lang = _resolve_ctx_lang(update, context)
     db: Database | None = context.application.bot_data.get("db")
     if db is None:
-        await msg.reply_text("⚠️ تم استلام الدفع، يرجى التواصل مع الإدارة لتحديث الرصيد.")
+        await msg.reply_text(_pay_msg(lang, "db_missing_paid"))
         return
 
     stars_amount = max(1, int(payment.total_amount or 0))
@@ -81,21 +258,18 @@ async def successful_payment_handler(update: Update, context: ContextTypes.DEFAU
         charge_id=charge_id,
     )
     if not ok:
-        await msg.reply_text("⚠️ تعذر إضافة النقاط تلقائيًا، يرجى إرسال /start ثم التواصل مع الإدارة.")
+        await msg.reply_text(_pay_msg(lang, "grant_failed"))
         return
 
     if already_processed:
         await msg.reply_text(
-            f"✅ تم تأكيد عملية الشحن مسبقًا.\n💎 رصيدك الحالي: `{new_balance}` نقطة.",
+            _pay_msg(lang, "already_processed", balance=new_balance),
             parse_mode="Markdown",
         )
         return
 
     await msg.reply_text(
-        f"🎉 **تم شحن رصيدك فورًا بنجاح!**\n\n"
-        f"⭐ النجوم المدفوعة: `{stars_amount}` نجمة\n"
-        f"➕ النقاط المضافة: `{granted_points}` نقطة\n"
-        f"💎 رصيدك الحالي: `{new_balance}` نقطة",
+        _pay_msg(lang, "paid_success", stars=stars_amount, points=granted_points, balance=new_balance),
         parse_mode="Markdown",
     )
 
@@ -198,17 +372,25 @@ class TelethonWorkerShield:
             system_version=str(self.row.get("system_version") or "Android 8.1.0"),
             app_version=str(self.row.get("app_version") or "10.14.5"),
         )
-        await self.client.connect()
-        if not await self.client.is_user_authorized():
-            raise PermissionError("unauthorized")
+        try:
+            await self.client.connect()
+            if not await self.client.is_user_authorized():
+                raise PermissionError("unauthorized")
 
-        delay = (
-            random.uniform(5.0, 12.0)
-            if int(self.row.get("shield_enabled", 1)) == 1
-            else random.uniform(2.0, 5.0)
-        )
-        await asyncio.sleep(delay)
-        return self
+            delay = (
+                random.uniform(5.0, 12.0)
+                if int(self.row.get("shield_enabled", 1)) == 1
+                else random.uniform(2.0, 5.0)
+            )
+            await asyncio.sleep(delay)
+            return self
+        except Exception:
+            try:
+                await self.client.disconnect()
+            except Exception:
+                pass
+            self.client = None
+            raise
 
     async def __aexit__(self, exc_type, exc, tb):
         if self.client is not None:
@@ -217,6 +399,8 @@ class TelethonWorkerShield:
                 await self.client.disconnect()
             except Exception:
                 pass
+            finally:
+                self.client = None
 
     @staticmethod
     def _resolve_target(row: dict[str, Any]) -> Any:
@@ -229,6 +413,8 @@ class TelethonWorkerShield:
         return chat_id
 
     async def join_and_react_last_post(self, emoticon: str = "👍") -> tuple[str, int, str]:
+        if self.client is None:
+            return "failed", 0, "client_not_connected"
         from telethon.errors import (
             AuthKeyUnregisteredError,
             ChannelPrivateError,
@@ -271,6 +457,8 @@ class TelethonWorkerShield:
             return "failed", 0, f"{type(e).__name__}: {e}"
 
     async def leave_target(self) -> tuple[str, int, str]:
+        if self.client is None:
+            return "failed", 0, "client_not_connected"
         from telethon.errors import (
             AuthKeyUnregisteredError,
             FloodWaitError,
@@ -290,6 +478,8 @@ class TelethonWorkerShield:
             return "failed", 0, f"{type(e).__name__}: {e}"
 
     async def sync_profile_once(self) -> bool:
+        if self.client is None:
+            return False
         from telethon.tl.functions.account import UpdateProfileRequest
         from telethon.tl.functions.photos import UploadProfilePhotoRequest
 
@@ -424,6 +614,14 @@ async def post_init(application: Application) -> None:
     if getattr(settings, "required_chats", None):
         await db.seed_required_chats(settings.required_chats)
     await sync_accounts_json_to_db(db, settings)
+    get_colors_fn = getattr(db, "get_button_colors", None)
+    if callable(get_colors_fn):
+        try:
+            colors = await get_colors_fn()
+            if isinstance(colors, dict):
+                application.bot_data["button_colors"] = colors
+        except Exception:
+            logger.warning("Could not load button colors on startup")
     application.bot_data["db"] = db
 
     await application.bot.set_my_commands([
