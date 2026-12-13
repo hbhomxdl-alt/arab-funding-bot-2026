@@ -306,6 +306,7 @@ class Database:
             "transfer_fee": "5",
             "rank_config": json.dumps(default_ranks, ensure_ascii=False),
             "button_labels": json.dumps(default_labels, ensure_ascii=False),
+            "button_colors": "{}",
             "maintenance": "0",
             "future_hub_bg": "aurora",
             "fake_accounts_max_limit": "30000",
@@ -768,9 +769,20 @@ class Database:
         return [dict(r) for r in await cur.fetchall()]
 
     async def mark_worker_joined(self, assignment_id: int, worker_id: int) -> None:
+        min_raw = await self.get_setting("fake_stay_min_hours", "24")
+        max_raw = await self.get_setting("fake_stay_max_hours", "48")
+        try:
+            min_h = max(1.0, min(720.0, float(min_raw)))
+        except (TypeError, ValueError):
+            min_h = 24.0
+        try:
+            max_h = max(min_h, min(720.0, float(max_raw)))
+        except (TypeError, ValueError):
+            max_h = max(min_h, 48.0)
+
         now_dt = datetime.now(timezone.utc)
         now_iso = now_dt.isoformat(timespec="seconds")
-        stay_hours = random.uniform(24.0, 48.0)
+        stay_hours = random.uniform(min_h, max_h)
         leave_iso = (now_dt + timedelta(hours=stay_hours)).isoformat(timespec="seconds")
         react_iso = (now_dt + timedelta(seconds=random.randint(10, 40))).isoformat(timespec="seconds")
 
@@ -836,7 +848,31 @@ class Database:
                 await db.rollback()
                 raise
 
-    # ================= بقية الدوال الأصلية =================
+    # ================= ألوان الأزرار والتسميات والرتب =================
+
+    async def get_button_colors(self) -> dict[str, str]:
+        raw = await self.get_setting("button_colors", "{}")
+        if not raw:
+            return {}
+        try:
+            parsed = json.loads(raw)
+            if isinstance(parsed, dict):
+                return {
+                    str(k): str(v).strip()
+                    for k, v in parsed.items()
+                    if isinstance(k, str) and isinstance(v, str) and v.strip()
+                }
+        except Exception:
+            pass
+        return {}
+
+    async def set_button_colors(self, colors: dict[str, str]) -> None:
+        clean = {
+            str(k): str(v).strip()
+            for k, v in (colors or {}).items()
+            if isinstance(k, str) and isinstance(v, str) and v.strip()
+        }
+        await self.set_setting("button_colors", json.dumps(clean, ensure_ascii=False))
 
     async def get_button_labels(self) -> dict[str, str]:
         defaults = {
