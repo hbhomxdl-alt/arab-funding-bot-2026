@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import re
 
@@ -163,6 +164,24 @@ def _parse_setting_value(raw: str) -> int | None:
     return is_positive_int(cleaned, _MAX_SETTING_VALUE)
 
 
+async def _get_admin_lang(
+    db: Database,
+    user_id: int,
+    tg_lang_code: str | None,
+    context: ContextTypes.DEFAULT_TYPE,
+) -> str:
+    ctx_lang = context.user_data.get("lang") if isinstance(context.user_data, dict) else None
+    if isinstance(ctx_lang, str) and ctx_lang.strip():
+        return resolve_user_lang(ctx_lang)
+    try:
+        row = await db.get_user(user_id)
+        if isinstance(row, dict) and row.get("lang"):
+            return resolve_user_lang(str(row["lang"]))
+    except Exception:
+        logger.debug("Could not fetch admin user row for lang")
+    return resolve_user_lang(tg_lang_code)
+
+
 async def _get_button_colors_map(db: Database, context: ContextTypes.DEFAULT_TYPE) -> dict[str, str]:
     getter = getattr(db, "get_button_colors", None)
     if callable(getter):
@@ -183,24 +202,33 @@ async def _set_button_color_value(
     button_key: str,
     color_key: str,
 ) -> None:
-    setter = getattr(db, "set_button_color", None)
-    if callable(setter):
-        await setter(button_key, color_key)
-    else:
-        await db.set_setting(f"btn_color_{button_key}", color_key)
-    colors = dict(context.application.bot_data.get("button_colors") or {})
+    colors = dict(await _get_button_colors_map(db, context))
     colors[button_key] = color_key
+
+    setter_many = getattr(db, "set_button_colors", None)
+    setter_one = getattr(db, "set_button_color", None)
+    if callable(setter_many):
+        await setter_many(colors)
+    elif callable(setter_one):
+        await setter_one(button_key, color_key)
+    else:
+        await db.set_setting("button_colors", json.dumps(colors, ensure_ascii=False))
+
     context.application.bot_data["button_colors"] = colors
 
 
 def _build_admin_home_markup(
     labels: dict[str, str],
     colors: dict[str, str],
+    lang: str = "ar",
 ) -> InlineKeyboardMarkup:
     try:
-        base_markup = admin_menu(labels, colors)
+        base_markup = admin_menu(labels, lang=lang, styles=colors)
     except TypeError:
-        base_markup = admin_menu(labels)
+        try:
+            base_markup = admin_menu(labels, colors)
+        except TypeError:
+            base_markup = admin_menu(labels)
 
     extra_rows = [
         [
@@ -499,6 +527,7 @@ async def admin_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     actor_id = query.from_user.id
     db: Database = context.application.bot_data["db"]
     data = query.data or ""
+    admin_lang = await _get_admin_lang(db, actor_id, query.from_user.language_code, context)
 
     if data == "admin:home":
         _clear_admin_flow(context)
@@ -508,7 +537,7 @@ async def admin_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             query,
             "🛠 **لوحة تحكم المدير**\nاختر القسم:",
             parse_mode="Markdown",
-            reply_markup=_build_admin_home_markup(labels, colors),
+            reply_markup=_build_admin_home_markup(labels, colors, lang=admin_lang),
         )
         return
 
