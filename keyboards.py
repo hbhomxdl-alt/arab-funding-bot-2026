@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
+VALID_BUTTON_STYLES = ("default", "primary", "success", "danger")
+
 DEFAULT_BUTTON_LABELS: dict[str, str] = {
     "earn": "💎 تجميع النقاط",
     "create_campaign": "🚀 تمويل قناتك أو مجموعتك",
@@ -14,6 +16,27 @@ DEFAULT_BUTTON_LABELS: dict[str, str] = {
     "my_campaigns": "📋 تمويلاتي",
     "future_hub": "🌌 الشاشة المستقبلية",
     "lang": "🌐 اللغة / Language",
+}
+
+DEFAULT_BUTTON_STYLES: dict[str, str] = {
+    "earn": "success",
+    "create_campaign": "primary",
+    "transfer": "primary",
+    "account": "primary",
+    "invite": "success",
+    "top": "primary",
+    "shop": "danger",
+    "daily": "success",
+    "my_campaigns": "primary",
+    "future_hub": "primary",
+    "lang": "default",
+    "wallet": "primary",
+    "admin_panel": "danger",
+    "admin_stats": "primary",
+    "admin_campaigns": "success",
+    "admin_users": "primary",
+    "admin_broadcast": "danger",
+    "admin_settings": "primary",
 }
 
 BUTTON_TRANSLATIONS: dict[str, dict[str, str]] = {
@@ -278,6 +301,13 @@ def _normalize_lang(lang: str | None) -> str:
     return base if base in BUTTON_TRANSLATIONS else "ar"
 
 
+def _normalize_style(style: str | None) -> str:
+    if not style:
+        return "default"
+    clean = style.strip().lower()
+    return clean if clean in VALID_BUTTON_STYLES else "default"
+
+
 def _btn_text(key: str, lang: str, custom_labels: dict[str, str] | None) -> str:
     norm_lang = _normalize_lang(lang)
     lang_pack = BUTTON_TRANSLATIONS.get(norm_lang, BUTTON_TRANSLATIONS["ar"])
@@ -295,42 +325,62 @@ def _btn_text(key: str, lang: str, custom_labels: dict[str, str] | None) -> str:
     return text
 
 
+def _styled_inline_btn(
+    key: str,
+    callback_data: str,
+    lang: str,
+    custom_labels: dict[str, str] | None,
+    custom_styles: dict[str, str] | None,
+) -> InlineKeyboardButton:
+    text = _btn_text(key, lang, custom_labels)
+    raw_style = custom_styles.get(key) if isinstance(custom_styles, dict) else None
+    style = _normalize_style(raw_style or DEFAULT_BUTTON_STYLES.get(key, "default"))
+    if style != "default":
+        return InlineKeyboardButton(
+            text=text,
+            callback_data=callback_data,
+            api_kwargs={"style": style},
+        )
+    return InlineKeyboardButton(text=text, callback_data=callback_data)
+
+
 def main_menu(
     is_admin: bool = False,
     labels: dict[str, str] | None = None,
     lang: str = "ar",
+    styles: dict[str, str] | None = None,
 ) -> InlineKeyboardMarkup:
     rows: list[list[InlineKeyboardButton]] = [
         [
-            InlineKeyboardButton(_btn_text("earn", lang, labels), callback_data="campaigns:earn_hub"),
-            InlineKeyboardButton(_btn_text("create_campaign", lang, labels), callback_data="campaigns:create"),
+            _styled_inline_btn("earn", "campaigns:earn_hub", lang, labels, styles),
+            _styled_inline_btn("create_campaign", "campaigns:create", lang, labels, styles),
         ],
         [
-            InlineKeyboardButton(_btn_text("transfer", lang, labels), callback_data="user:transfer"),
-            InlineKeyboardButton(_btn_text("account", lang, labels), callback_data="user:account"),
+            _styled_inline_btn("transfer", "user:transfer", lang, labels, styles),
+            _styled_inline_btn("account", "user:account", lang, labels, styles),
         ],
         [
-            InlineKeyboardButton(_btn_text("invite", lang, labels), callback_data="user:referral"),
-            InlineKeyboardButton(_btn_text("top", lang, labels), callback_data="user:top"),
+            _styled_inline_btn("invite", "user:referral", lang, labels, styles),
+            _styled_inline_btn("top", "user:top", lang, labels, styles),
         ],
         [
-            InlineKeyboardButton(_btn_text("daily", lang, labels), callback_data="user:daily"),
-            InlineKeyboardButton(_btn_text("my_campaigns", lang, labels), callback_data="campaigns:my"),
+            _styled_inline_btn("daily", "user:daily", lang, labels, styles),
+            _styled_inline_btn("my_campaigns", "campaigns:my", lang, labels, styles),
         ],
         [
-            InlineKeyboardButton(_btn_text("future_hub", lang, labels), callback_data="user:future_hub"),
-            InlineKeyboardButton(_btn_text("lang", lang, labels), callback_data="user:lang"),
+            _styled_inline_btn("future_hub", "user:future_hub", lang, labels, styles),
+            _styled_inline_btn("lang", "user:lang", lang, labels, styles),
         ],
         [
-            InlineKeyboardButton(_btn_text("shop", lang, labels), callback_data="user:shop"),
+            _styled_inline_btn("shop", "user:shop", lang, labels, styles),
         ],
         [
-            InlineKeyboardButton(_btn_text("wallet", lang, labels), callback_data="user:wallet"),
+            _styled_inline_btn("wallet", "user:wallet", lang, labels, styles),
         ],
     ]
 
     if is_admin:
-        rows.append([InlineKeyboardButton(_btn_text("admin_panel", lang, labels), callback_data="admin:home")])
+        rows.append([_styled_inline_btn("admin_panel", "admin:home", lang, labels, styles)])
 
     return InlineKeyboardMarkup(rows)
 
@@ -338,17 +388,18 @@ def main_menu(
 def admin_menu(
     labels: dict[str, str] | None = None,
     lang: str = "ar",
+    styles: dict[str, str] | None = None,
 ) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([
         [
-            InlineKeyboardButton(_btn_text("admin_stats", lang, labels), callback_data="admin:stats"),
-            InlineKeyboardButton(_btn_text("admin_campaigns", lang, labels), callback_data="admin:campaigns"),
+            _styled_inline_btn("admin_stats", "admin:stats", lang, labels, styles),
+            _styled_inline_btn("admin_campaigns", "admin:campaigns", lang, labels, styles),
         ],
         [
-            InlineKeyboardButton(_btn_text("admin_users", lang, labels), callback_data="admin:users"),
-            InlineKeyboardButton(_btn_text("admin_broadcast", lang, labels), callback_data="admin:broadcast"),
+            _styled_inline_btn("admin_users", "admin:users", lang, labels, styles),
+            _styled_inline_btn("admin_broadcast", "admin:broadcast", lang, labels, styles),
         ],
         [
-            InlineKeyboardButton(_btn_text("admin_settings", lang, labels), callback_data="admin:settings"),
+            _styled_inline_btn("admin_settings", "admin:settings", lang, labels, styles),
         ],
     ])
