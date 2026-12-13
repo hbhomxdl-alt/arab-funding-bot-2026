@@ -21,7 +21,22 @@ _FLOW_STATE_KEYS = (
     "setting_key",
 )
 
-SUPPORTED_LANGUAGES = ("ar", "en", "es", "fr", "ru", "tr", "id", "pt", "fa", "de", "zh", "ko", "ja")
+SUPPORTED_LANGUAGES = (
+    "ar",
+    "en",
+    "es",
+    "fr",
+    "ru",
+    "tr",
+    "id",
+    "pt",
+    "fa",
+    "de",
+    "zh",
+    "ko",
+    "ja",
+)
+_SUPPORTED_SET = set(SUPPORTED_LANGUAGES)
 
 TRANSLATIONS: dict[str, dict[str, str]] = {
     "ar": {
@@ -247,19 +262,47 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
 }
 
 
+def _normalize_supported_lang(raw: str | None) -> str | None:
+    if not raw:
+        return None
+    code = str(raw).strip().lower().replace("_", "-").split("-", 1)[0]
+    return code if code in _SUPPORTED_SET else None
+
+
 def resolve_user_lang(language_code: str | None) -> str:
-    if not language_code:
-        return "ar"
-    code = language_code.strip().lower().replace("_", "-")
-    base = code.split("-", 1)[0]
-    if base in SUPPORTED_LANGUAGES:
-        return base
-    return "ar"
+    return _normalize_supported_lang(language_code) or "ar"
+
+
+async def _get_active_lang(
+    db: Database,
+    user_id: int,
+    tg_language_code: str | None,
+    context: ContextTypes.DEFAULT_TYPE,
+) -> str:
+    ctx_lang = _normalize_supported_lang(context.user_data.get("lang"))
+    if ctx_lang:
+        return ctx_lang
+
+    get_user_fn = getattr(db, "get_user", None)
+    if callable(get_user_fn):
+        try:
+            row = await get_user_fn(user_id)
+            if isinstance(row, dict):
+                db_lang = _normalize_supported_lang(row.get("lang"))
+                if db_lang:
+                    context.user_data["lang"] = db_lang
+                    return db_lang
+        except Exception:
+            logger.debug("Could not fetch user lang from db for %s", user_id)
+
+    resolved = resolve_user_lang(tg_language_code)
+    context.user_data["lang"] = resolved
+    return resolved
 
 
 def tr(lang: str, key: str, **kwargs: object) -> str:
-    pack = TRANSLATIONS.get(lang) or TRANSLATIONS["ar"]
-    template = pack.get(key) or TRANSLATIONS["ar"].get(key, "")
+    pack = TRANSLATIONS.get(lang) or (TRANSLATIONS["en"] if lang != "ar" else TRANSLATIONS["ar"])
+    template = pack.get(key) or TRANSLATIONS["en"].get(key) or TRANSLATIONS["ar"].get(key, "")
     if kwargs:
         try:
             return template.format(**kwargs)
@@ -326,14 +369,13 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     db: Database = context.application.bot_data["db"]
     user = update.effective_user
     msg = update.effective_message
-    lang = resolve_user_lang(user.language_code)
-    context.user_data["lang"] = lang
 
     admin_id = _get_admin_id(context)
     is_admin = admin_id is not None and user.id == admin_id
 
     referrer, gift_code = _parse_start_payload(context.args)
     await db.ensure_user(user.id, user.username, user.first_name, referrer)
+    lang = await _get_active_lang(db, user.id, user.language_code, context)
 
     if await db.is_banned(user.id):
         _clear_user_flows(context)
@@ -413,7 +455,7 @@ async def stop_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         return
 
     db: Database = context.application.bot_data["db"]
-    lang = resolve_user_lang(update.effective_user.language_code)
+    lang = await _get_active_lang(db, update.effective_user.id, update.effective_user.language_code, context)
     await db.set_broadcast_enabled(update.effective_user.id, False)
     await update.effective_message.reply_text(tr(lang, "stopped"))
 
@@ -422,6 +464,7 @@ async def cancel_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     if not update.effective_user or not update.effective_message:
         return
 
-    lang = resolve_user_lang(update.effective_user.language_code)
+    db: Database = context.application.bot_data["db"]
+    lang = await _get_active_lang(db, update.effective_user.id, update.effective_user.language_code, context)
     _clear_user_flows(context)
     await update.effective_message.reply_text(tr(lang, "cancelled"))
