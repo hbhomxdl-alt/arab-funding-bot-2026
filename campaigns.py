@@ -20,7 +20,21 @@ _ACTIVE_MEMBER_STATUSES = {"member", "administrator", "creator"}
 _MAX_CAMPAIGN_BUDGET = 1_000_000
 _HOLD_HOURS = 24
 
-SUPPORTED_LANGUAGES = ("ar", "en", "es", "fr", "ru", "tr", "id", "pt", "fa", "de")
+SUPPORTED_LANGUAGES = (
+    "ar",
+    "en",
+    "es",
+    "fr",
+    "ru",
+    "tr",
+    "id",
+    "pt",
+    "fa",
+    "de",
+    "zh",
+    "ko",
+    "ja",
+)
 
 TRANSLATIONS: dict[str, dict[str, str]] = {
     "ar": {
@@ -36,7 +50,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "unable_create": "تعذر متابعة إنشاء التمويل.",
         "refresh_btn": "🔄 تحديث",
         "home_btn": "🏠 العودة إلى القائمة الرئيسية",
-        "no_channels": "لا يتوفر قنوات عد في وقت آخر ⏳",
+        "no_channels": "لا تتوفر قنوات متاحة حاليًا، جرّب لاحقًا ⏳",
         "open_chat_btn": "📺 افتح القناة/المجموعة",
         "verify_btn": "✅ تحقق",
         "next_skip_btn": "⏭ التالي / تخطي",
@@ -268,7 +282,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "next_skip_btn": "⏭ Siguiente / Omitir",
         "report_btn": "🚩 Reportar",
         "slow_title": "💫 **Ganar puntos — Suscripción lenta**\n\n",
-        "entity_label": "📺 destino: **{title}**\n",
+        "entity_label": "📺 Destino: **{title}**\n",
         "reward_label": "✨ Recompensa: **+{reward}** pts\n",
         "progress_label": "📊 Progreso: `{paid}/{target}`\n\n",
         "slow_steps": (
@@ -1151,6 +1165,345 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "• Reserviert: `{budget}` Pkt.\n"
             "• Verbleibendes Guthaben: `{balance}` Pkt.\n\n"
             "Wartet auf Admin-Freigabe."
+        ),
+    },
+    "zh": {
+        "banned": "🚫 您的账号已被禁止使用本机器人。",
+        "maintenance": "🛠 机器人目前正在维护中。",
+        "membership_create_req": "创建推广前请先完成必选频道/群组订阅。",
+        "membership_api_err_create": " 无法验证至少一个订阅，请联系管理员。",
+        "membership_api_err": "无法验证订阅，请联系管理员。",
+        "membership_req": "请先加入机器人的频道和群组。",
+        "forced_channels": "🔒 请先加入以下频道以继续：",
+        "check_subs_btn": "✅ 验证订阅",
+        "unable_continue": "无法继续处理请求。",
+        "unable_create": "无法继续创建推广。",
+        "refresh_btn": "🔄 刷新",
+        "home_btn": "🏠 返回主菜单",
+        "no_channels": "当前暂无可用频道，请稍后再试 ⏳",
+        "open_chat_btn": "📺 打开频道 / 群组",
+        "verify_btn": "✅ 验证",
+        "next_skip_btn": "⏭ 下一个 / 跳过",
+        "report_btn": "🚩 举报",
+        "slow_title": "💫 **赚取积分 — 慢速加入**\n\n",
+        "entity_label": "📺 目标：**{title}**\n",
+        "reward_label": "✨ 奖励：**+{reward}** 积分\n",
+        "progress_label": "📊 进度：`{paid}/{target}`\n\n",
+        "slow_steps": (
+            "**步骤：**\n"
+            "1️⃣ 打开链接并加入频道或群组。\n"
+            "2️⃣ 点击 **验证** 领取积分，或点击 **下一个 / 跳过**。\n\n"
+        ),
+        "balance_line": "💎 余额：`{bal}` 积分",
+        "turbo_title": "⚡ **极速加入 (Turbo)**\n\n",
+        "turbo_channels": "📺 频道数：`{count}`\n",
+        "turbo_total_reward": "✨ 总奖励：`+{total}` 积分\n\n",
+        "turbo_steps": (
+            "**步骤：**\n"
+            "1️⃣ 加入下方频道和群组。\n"
+            "2️⃣ 点击 **验证订阅** 一次性领取。\n\n"
+        ),
+        "earn_hub_body": (
+            "💎 **余额：** `{bal}` 积分\n\n"
+            "选择赚取积分的方式 👇\n\n"
+            "📺 **频道** — 慢速加入（每个目标 `+{slow_rew}` 积分）\n"
+            "⚡ **Turbo** — 极速加入，一次最多 10 个频道/群组\n"
+            "👥 **邀请好友** — 每位有效好友 `+{ref_rew}` 积分"
+        ),
+        "earn_channels_btn": "📺 频道",
+        "earn_turbo_btn": "⚡ Turbo",
+        "earn_invite_btn": "👥 邀请好友",
+        "campaign_unavailable": "该推广已不可用。",
+        "self_campaign_err": "不能完成自己的推广任务。",
+        "not_joined_yet": "尚未检测到您的加入，请先加入频道/群组再点击验证或下一个。",
+        "claim_already_or_full": "该任务已领取或目标人数已满。",
+        "next_btn": "⏭ 下一个",
+        "claim_recorded": (
+            "✅ 已确认加入并记录参与。\n"
+            "保持加入 24 小时后发放奖励（24 小时内退出将扣除加入奖励）。"
+        ),
+        "next_channel_btn": "⏭ 下一个频道",
+        "turbo_claimed_ok": (
+            "✅ 已记录在 Turbo 中加入 **{count}** 个频道/群组。\n"
+            "24 小时内复核并在保持加入时自动发放。"
+        ),
+        "turbo_none_found": "未检测到新的 Turbo 加入，请先加入频道后再验证。",
+        "turbo_refresh_btn": "⚡ 刷新 Turbo",
+        "create_title": (
+            "🚀 **推广您的频道或群组**\n\n"
+            "💎 当前余额：`{bal}` 积分\n"
+            "🔒 强制加入单价：`{forced_pts}` 积分/人\n"
+            "📺 慢速加入单价：`{slow_pts}` 积分/人\n\n"
+            "请选择推广类型："
+        ),
+        "mode_forced_btn": "🔒 强制加入 ({pts} 积分/人)",
+        "mode_slow_btn": "📺 慢速加入 ({pts} 积分/人)",
+        "mode_forced_ar": "强制加入",
+        "mode_slow_ar": "慢速加入",
+        "ask_chat_username": (
+            "➕ **创建推广（{mode_label}）**\n\n"
+            "💎 每人奖励：`{reward}` 积分\n"
+            "请发送公开频道或群组的用户名，格式：`@username`\n\n"
+            "机器人必须为管理员，发送 /cancel 取消。"
+        ),
+        "no_campaigns_yet": "📋 您还没有任何推广活动。",
+        "my_campaigns_header": "📋 **我的推广**\n",
+        "mode_short_forced": "强制",
+        "mode_short_slow": "慢速",
+        "campaign_item_line": (
+            "• **#{cid}** ({title}) — {mode_txt}\n"
+            "  状态：`{status}` | 成员：`{paid}/{target}` | 剩余：`{rem}` 积分"
+        ),
+        "send_valid_text": "请发送有效文本或输入 /cancel 取消。",
+        "invalid_username_fmt": "格式无效，请发送公开用户名如 @mychannel。",
+        "chat_not_found": "未找到该频道/群组，请确认其为公开状态。",
+        "not_channel_or_group": "该用户名不是频道或群组。",
+        "must_be_public": "频道或群组必须为公开状态且拥有 @username。",
+        "bot_must_be_admin": "请先将机器人设为该频道/群组管理员，然后重新发送用户名。",
+        "ask_target_count": "需要推广多少名成员？请输入 1 到 100000 之间的整数。",
+        "invalid_target_num": "请输入不超过 100000 的正整数。",
+        "flow_expired": "推广设置已超时，请重新开始。",
+        "budget_too_high": "推广预算过高，请减少目标人数。",
+        "insufficient_balance": (
+            "❌ **积分不足**\n\n"
+            "• `{target}` 人 × `{reward}` 积分 = 需要 `{budget}` 积分。\n"
+            "• 当前余额：`{balance}` 积分（还差 `{shortage}` 积分）。\n\n"
+            "⭐ 您可通过 **Stars 或加密货币充值** 进行推广，或联系机器人所有者 "
+            "{contact} 或机器人内标明的开发者。"
+        ),
+        "campaign_created": (
+            "✅ 推广 `#{cid}` 已成功提交。\n\n"
+            "• 目标人数：`{target}`\n"
+            "• 每人奖励：`{reward}`\n"
+            "• 已冻结预算：`{budget}` 积分\n"
+            "• 剩余余额：`{balance}` 积分\n\n"
+            "正在等待管理员审核，通过后生效。"
+        ),
+    },
+    "ko": {
+        "banned": "🚫 봇 사용이 제한된 계정입니다.",
+        "maintenance": "🛠 현재 봇 점검 중입니다.",
+        "membership_create_req": "캠페인을 만들기 전에 필수 채널/그룹 가입을 완료하세요.",
+        "membership_api_err_create": " 일부 가입 여부를 확인하지 못했습니다. 관리자에게 문의하세요.",
+        "membership_api_err": "가입 여부를 확인하지 못했습니다. 관리자에게 문의하세요.",
+        "membership_req": "먼저 봇 채널과 그룹에 가입해 주세요.",
+        "forced_channels": "🔒 계속하려면 아래 채널에 가입해 주세요:",
+        "check_subs_btn": "✅ 가입 확인",
+        "unable_continue": "요청을 계속할 수 없습니다.",
+        "unable_create": "캠페인 생성을 계속할 수 없습니다.",
+        "refresh_btn": "🔄 새로고침",
+        "home_btn": "🏠 메인 메뉴",
+        "no_channels": "현재 이용 가능한 채널이 없습니다. 나중에 다시 시도하세요 ⏳",
+        "open_chat_btn": "📺 채널 / 그룹 열기",
+        "verify_btn": "✅ 확인",
+        "next_skip_btn": "⏭ 다음 / 건너뛰기",
+        "report_btn": "🚩 신고",
+        "slow_title": "💫 **포인트 적립 — 일반 참여**\n\n",
+        "entity_label": "📺 대상: **{title}**\n",
+        "reward_label": "✨ 보상: **+{reward}** P\n",
+        "progress_label": "📊 진행: `{paid}/{target}`\n\n",
+        "slow_steps": (
+            "**단계:**\n"
+            "1️⃣ 링크를 열고 채널 또는 그룹에 가입하세요.\n"
+            "2️⃣ **확인**을 눌러 포인트를 받거나 **다음 / 건너뛰기**를 누르세요.\n\n"
+        ),
+        "balance_line": "💎 잔액: `{bal}` P",
+        "turbo_title": "⚡ **빠른 참여 (Turbo)**\n\n",
+        "turbo_channels": "📺 채널 수: `{count}`\n",
+        "turbo_total_reward": "✨ 총 보상: `+{total}` P\n\n",
+        "turbo_steps": (
+            "**단계:**\n"
+            "1️⃣ 아래 채널과 그룹에 가입하세요.\n"
+            "2️⃣ **가입 확인**을 눌러 한 번에 받으세요.\n\n"
+        ),
+        "earn_hub_body": (
+            "💎 **잔액:** `{bal}` P\n\n"
+            "포인트 적립 방법을 선택하세요 👇\n\n"
+            "📺 **채널** — 일반 참여 (대상당 `+{slow_rew}` P)\n"
+            "⚡ **Turbo** — 한 번에 최대 10개 채널/그룹 빠르게 참여\n"
+            "👥 **친구 초대** — 활성 친구당 `+{ref_rew}` P"
+        ),
+        "earn_channels_btn": "📺 채널",
+        "earn_turbo_btn": "⚡ Turbo",
+        "earn_invite_btn": "👥 친구 초대",
+        "campaign_unavailable": "이 캠페인은 더 이상 이용할 수 없습니다.",
+        "self_campaign_err": "본인의 캠페인은 직접 수행할 수 없습니다.",
+        "not_joined_yet": "가입이 확인되지 않았습니다. 먼저 가입한 뒤 확인 또는 다음을 누르세요.",
+        "claim_already_or_full": "이미 완료한 미션이거나 목표 인원이 가득 찼습니다.",
+        "next_btn": "⏭ 다음",
+        "claim_recorded": (
+            "✅ 가입이 확인되어 참여가 기록되었습니다.\n"
+            "24시간 유지 시 보상이 지급됩니다(24시간 내 퇴장 시 보상 포인트 차감)."
+        ),
+        "next_channel_btn": "⏭ 다음 채널",
+        "turbo_claimed_ok": (
+            "✅ Turbo에서 **{count}**개 채널/그룹 참여가 기록되었습니다.\n"
+            "24시간 내 확인 후 유지 시 자동 지급됩니다."
+        ),
+        "turbo_none_found": "새 Turbo 참여가 확인되지 않았습니다. 먼저 가입 후 다시 확인하세요.",
+        "turbo_refresh_btn": "⚡ Turbo 새로고침",
+        "create_title": (
+            "🚀 **채널 또는 그룹 홍보 캠페인**\n\n"
+            "💎 현재 잔액: `{bal}` P\n"
+            "🔒 필수 가입 보상: `{forced_pts}` P/명\n"
+            "📺 일반 참여 보상: `{slow_pts}` P/명\n\n"
+            "캠페인 유형을 선택하세요:"
+        ),
+        "mode_forced_btn": "🔒 필수 가입 ({pts} P/명)",
+        "mode_slow_btn": "📺 일반 참여 ({pts} P/명)",
+        "mode_forced_ar": "필수 가입",
+        "mode_slow_ar": "일반 참여",
+        "ask_chat_username": (
+            "➕ **캠페인 생성 ({mode_label})**\n\n"
+            "💎 인당 보상: `{reward}` P\n"
+            "공개 채널 또는 그룹 사용자명을 `@username` 형식으로 보내세요.\n\n"
+            "봇이 관리자여야 하며, 취소하려면 /cancel 을 입력하세요."
+        ),
+        "no_campaigns_yet": "📋 아직 등록된 캠페인이 없습니다.",
+        "my_campaigns_header": "📋 **내 캠페인**\n",
+        "mode_short_forced": "필수",
+        "mode_short_slow": "일반",
+        "campaign_item_line": (
+            "• **#{cid}** ({title}) — {mode_txt}\n"
+            "  상태: `{status}` | 인원: `{paid}/{target}` | 잔여: `{rem}` P"
+        ),
+        "send_valid_text": "올바른 텍스트를 보내거나 /cancel 로 취소하세요.",
+        "invalid_username_fmt": "형식이 올바르지 않습니다. @mychannel 같은 공개 사용자명을 보내세요.",
+        "chat_not_found": "채널/그룹을 찾을 수 없습니다. 공개 상태인지 확인하세요.",
+        "not_channel_or_group": "해당 사용자명은 채널 또는 그룹이 아닙니다.",
+        "must_be_public": "공개 채널/그룹이어야 하며 @username이 있어야 합니다.",
+        "bot_must_be_admin": "먼저 봇을 채널/그룹 관리자로 추가한 뒤 다시 보내세요.",
+        "ask_target_count": "몇 명의 회원을 모집할까요? 1~100000 사이의 정수를 입력하세요.",
+        "invalid_target_num": "100000 이하의 양의 정수를 입력하세요.",
+        "flow_expired": "설정 시간이 만료되었습니다. 다시 시작하세요.",
+        "budget_too_high": "예산이 너무 큽니다. 목표 인원을 줄여주세요.",
+        "insufficient_balance": (
+            "❌ **포인트 부족**\n\n"
+            "• `{target}`명 × `{reward}` P = `{budget}` P 필요.\n"
+            "• 현재 잔액: `{balance}` P (`{shortage}` P 부족).\n\n"
+            "⭐ **Stars 또는 암호화폐로 충전**하여 캠페인을 진행하거나 봇 소유자 "
+            "{contact} 또는 봇에 안내된 개발자에게 문의하세요."
+        ),
+        "campaign_created": (
+            "✅ 캠페인 `#{cid}`가 등록되었습니다.\n\n"
+            "• 목표 인원: `{target}`\n"
+            "• 인당 보상: `{reward}`\n"
+            "• 예치 금액: `{budget}` P\n"
+            "• 남은 잔액: `{balance}` P\n\n"
+            "관리자 승인 후 활성화됩니다."
+        ),
+    },
+    "ja": {
+        "banned": "🚫 このBotの利用は制限されています。",
+        "maintenance": "🛠 現在Botはメンテナンス中です。",
+        "membership_create_req": "キャンペーン作成の前に必須チャンネル/グループへの参加を完了してください。",
+        "membership_api_err_create": " 一部の参加状況を確認できませんでした。管理者にお知らせください。",
+        "membership_api_err": "参加状況を確認できませんでした。管理者にお知らせください。",
+        "membership_req": "先にBotのチャンネルとグループに参加してください。",
+        "forced_channels": "🔒 続行するには以下のチャンネルに参加してください：",
+        "check_subs_btn": "✅ 参加を確認",
+        "unable_continue": "処理を続行できません。",
+        "unable_create": "キャンペーン作成を続行できません。",
+        "refresh_btn": "🔄 更新",
+        "home_btn": "🏠 メインメニュー",
+        "no_channels": "現在利用可能なチャンネルはありません。後ほどお試しください ⏳",
+        "open_chat_btn": "📺 チャンネル / グループを開く",
+        "verify_btn": "✅ 確認",
+        "next_skip_btn": "⏭ 次へ / スキップ",
+        "report_btn": "🚩 報告",
+        "slow_title": "💫 **ポイント獲得 — 通常参加**\n\n",
+        "entity_label": "📺 対象：**{title}**\n",
+        "reward_label": "✨ 報酬：**+{reward}** pt\n",
+        "progress_label": "📊 進捗：`{paid}/{target}`\n\n",
+        "slow_steps": (
+            "**手順：**\n"
+            "1️⃣ リンクを開いてチャンネルまたはグループに参加します。\n"
+            "2️⃣ **確認**でポイントを受け取るか、**次へ / スキップ**を押します。\n\n"
+        ),
+        "balance_line": "💎 残高：`{bal}` pt",
+        "turbo_title": "⚡ **高速参加 (Turbo)**\n\n",
+        "turbo_channels": "📺 チャンネル数：`{count}`\n",
+        "turbo_total_reward": "✨ 合計報酬：`+{total}` pt\n\n",
+        "turbo_steps": (
+            "**手順：**\n"
+            "1️⃣ 下のチャンネルとグループに参加します。\n"
+            "2️⃣ **参加を確認**を押してまとめて受け取ります。\n\n"
+        ),
+        "earn_hub_body": (
+            "💎 **残高：** `{bal}` pt\n\n"
+            "ポイント獲得方法を選択してください 👇\n\n"
+            "📺 **チャンネル** — 通常参加（1件あたり `+{slow_rew}` pt）\n"
+            "⚡ **Turbo** — 最大10チャンネル/グループへ高速参加\n"
+            "👥 **友達招待** — 有効な友達1人につき `+{ref_rew}` pt"
+        ),
+        "earn_channels_btn": "📺 チャンネル",
+        "earn_turbo_btn": "⚡ Turbo",
+        "earn_invite_btn": "👥 友達招待",
+        "campaign_unavailable": "このキャンペーンは利用できなくなりました。",
+        "self_campaign_err": "自分のキャンペーンは完了できません。",
+        "not_joined_yet": "参加が確認できません。先にチャンネル/グループに参加してから確認または次へを押してください。",
+        "claim_already_or_full": "すでに申請済みか、目標人数に達しています。",
+        "next_btn": "⏭ 次へ",
+        "claim_recorded": (
+            "✅ 参加を確認し、記録しました。\n"
+            "24時間参加を維持すると報酬が支払われます（24時間以内の退出は報酬が減算されます）。"
+        ),
+        "next_channel_btn": "⏭ 次のチャンネル",
+        "turbo_claimed_ok": (
+            "✅ Turboで **{count}** 件のチャンネル/グループ参加を記録しました。\n"
+            "24時間以内に確認され、維持されている場合に自動支給されます。"
+        ),
+        "turbo_none_found": "新しいTurbo参加は見つかりませんでした。先にチャンネルに参加して再確認してください。",
+        "turbo_refresh_btn": "⚡ Turboを更新",
+        "create_title": (
+            "🚀 **チャンネルまたはグループの宣伝**\n\n"
+            "💎 現在の残高：`{bal}` pt\n"
+            "🔒 必須参加単価：`{forced_pts}` pt/人\n"
+            "📺 通常参加単価：`{slow_pts}` pt/人\n\n"
+            "キャンペーン種別を選択してください："
+        ),
+        "mode_forced_btn": "🔒 必須参加 ({pts} pt/人)",
+        "mode_slow_btn": "📺 通常参加 ({pts} pt/人)",
+        "mode_forced_ar": "必須参加",
+        "mode_slow_ar": "通常参加",
+        "ask_chat_username": (
+            "➕ **キャンペーン作成（{mode_label}）**\n\n"
+            "💎 1人あたりの報酬：`{reward}` pt\n"
+            "公開チャンネルまたはグループのユーザー名を `@username` 形式で送信してください。\n\n"
+            "Botが管理者である必要があります。中止するには /cancel を送信してください。"
+        ),
+        "no_campaigns_yet": "📋 まだキャンペーンがありません。",
+        "my_campaigns_header": "📋 **マイキャンペーン**\n",
+        "mode_short_forced": "必須",
+        "mode_short_slow": "通常",
+        "campaign_item_line": (
+            "• **#{cid}** ({title}) — {mode_txt}\n"
+            "  状態：`{status}` | 人数：`{paid}/{target}` | 残り：`{rem}` pt"
+        ),
+        "send_valid_text": "有効なテキストを送信するか、/cancel で中止してください。",
+        "invalid_username_fmt": "形式が正しくありません。@mychannel のような公開ユーザー名を送信してください。",
+        "chat_not_found": "チャンネル/グループが見つかりません。公開設定を確認してください。",
+        "not_channel_or_group": "このユーザー名はチャンネルまたはグループではありません。",
+        "must_be_public": "公開チャンネル/グループであり、@username が必要です。",
+        "bot_must_be_admin": "先にBotをチャンネル/グループの管理者に追加してから再送信してください。",
+        "ask_target_count": "何人集めますか？1〜100000の整数を送信してください。",
+        "invalid_target_num": "100000以下の正の整数を送信してください。",
+        "flow_expired": "設定がタイムアウトしました。最初からやり直してください。",
+        "budget_too_high": "予算が高すぎます。目標人数を減らしてください。",
+        "insufficient_balance": (
+            "❌ **ポイント不足**\n\n"
+            "• `{target}` 人 × `{reward}` pt = `{budget}` pt が必要です。\n"
+            "• 現在の残高：`{balance}` pt（`{shortage}` pt 不足）。\n\n"
+            "⭐ **Stars または暗号資産でチャージ**して宣伝するか、Botオーナー "
+            "{contact} またはBot内に記載の開発者へお問い合わせください。"
+        ),
+        "campaign_created": (
+            "✅ キャンペーン `#{cid}` を登録しました。\n\n"
+            "• 目標人数：`{target}`\n"
+            "• 1人あたりの報酬：`{reward}`\n"
+            "• 確保済みポイント：`{budget}` pt\n"
+            "• 残り残高：`{balance}` pt\n\n"
+            "管理者の承認後に有効化されます。"
         ),
     },
 }
